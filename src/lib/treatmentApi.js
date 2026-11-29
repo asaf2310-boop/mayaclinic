@@ -26,3 +26,5 @@ export const fetchTreatmentHistory = (patientKey) =>
 
 export const saveTreatment = (body) => post("treatment-save", body);
 export const voidTreatment = (body) => post("treatment-void", body);
+export const unlockTreatment = (password) => post("treatment-unlock", { password });
+export const lockTreatment = () => post("treatment-lock", {});

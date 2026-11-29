@@ -183,7 +183,7 @@ export function createTreatmentService({ request = supabaseRequest, now = () => 
   });
 
   /** Validates the merged row and fills the columns that depend on it. */
-  function completeRow(next, previous, email, stamp) {
+  function completeRow(next, previous, actor, stamp) {
     const row = { ...next };
     if (row.status === "final") {
       if (!row.treated_areas?.length) {
@@ -200,7 +200,7 @@ export function createTreatmentService({ request = supabaseRequest, now = () => 
     if ((row.patient_feedback ?? null) !== (previous?.patient_feedback ?? null)) {
       const present = Boolean(row.patient_feedback);
       row.patient_feedback_source = present ? "therapist_on_behalf" : null;
-      row.patient_feedback_by = present ? email : null;
+      row.patient_feedback_by = present ? actor : null;
       row.patient_feedback_at = present ? stamp : null;
     }
     return row;
@@ -229,7 +229,7 @@ export function createTreatmentService({ request = supabaseRequest, now = () => 
     throw conflict();
   }
 
-  async function createSession({ tenantId, email, patientKey, appointmentId, input, finalize, requestId }) {
+  async function createSession({ tenantId, actor, patientKey, appointmentId, input, finalize, requestId }) {
     const activeFilter = `appointment_id=eq.${enc(appointmentId)}&voided_at=is.null`;
     const replayOrReject = (existing) => {
       if (existing.last_request_id === requestId) return existing;
@@ -254,16 +254,16 @@ export function createTreatmentService({ request = supabaseRequest, now = () => 
         ...appointmentColumns(appointment),
         status: finalize ? "final" : "draft",
         finalized_at: finalize ? stamp : null,
-        finalized_by: finalize ? email : null,
+        finalized_by: finalize ? actor : null,
         version: 1,
         last_request_id: requestId,
-        created_by: email,
+        created_by: actor,
         created_at: stamp,
-        updated_by: email,
+        updated_by: actor,
         updated_at: stamp,
       },
       null,
-      email,
+      actor,
       stamp
     );
 
@@ -363,7 +363,7 @@ export function createTreatmentService({ request = supabaseRequest, now = () => 
       return { patientName, sessions, drafts, appointments: eligible };
     },
 
-    async save({ tenantId, email, body }) {
+    async save({ tenantId, actor, body }) {
       assertPlainObject(body, SAVE_KEYS, "בקשה");
       const patientKey = requirePatientKey(body.patientKey);
       const requestId = requireUuid(body.requestId, "מזהה בקשה");
@@ -376,7 +376,7 @@ export function createTreatmentService({ request = supabaseRequest, now = () => 
       if (body.sessionId === undefined || body.sessionId === null) {
         const appointmentId = requireUuid(body.appointmentId, "מזהה תור");
         return createSession({
-          tenantId, email, patientKey, appointmentId, input, finalize, requestId,
+          tenantId, actor, patientKey, appointmentId, input, finalize, requestId,
         });
       }
 
@@ -405,14 +405,14 @@ export function createTreatmentService({ request = supabaseRequest, now = () => 
               ...appointmentColumns(appointment),
               status: "final",
               finalized_at: stamp,
-              finalized_by: email,
+              finalized_by: actor,
             }
           : {}),
         last_request_id: requestId,
-        updated_by: email,
+        updated_by: actor,
         updated_at: stamp,
       };
-      const complete = completeRow({ ...session, ...changes }, session, email, stamp);
+      const complete = completeRow({ ...session, ...changes }, session, actor, stamp);
       for (const column of [
         "therapist_feedback",
         "patient_feedback_source",
@@ -424,7 +424,7 @@ export function createTreatmentService({ request = supabaseRequest, now = () => 
       return patchSession(session, changes);
     },
 
-    async voidSession({ tenantId, email, body }) {
+    async voidSession({ tenantId, actor, body }) {
       assertPlainObject(body, VOID_KEYS, "בקשה");
       const patientKey = requirePatientKey(body.patientKey);
       const requestId = requireUuid(body.requestId, "מזהה בקשה");
@@ -440,9 +440,9 @@ export function createTreatmentService({ request = supabaseRequest, now = () => 
       const stamp = new Date(now()).toISOString();
       return patchSession(session, {
         voided_at: stamp,
-        voided_by: email,
+        voided_by: actor,
         last_request_id: requestId,
-        updated_by: email,
+        updated_by: actor,
         updated_at: stamp,
       });
     },

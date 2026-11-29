@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { saveTreatment } from "@/lib/treatmentApi";
+import TreatmentUnlockForm from "./TreatmentUnlockForm";
 import { clinicFormInput, clinicFormLabel, clinicOutlineBtn, clinicPrimaryBtn } from "@/lib/clinicUi";
 import {
   NEXT_TIME_TAGS,
@@ -273,6 +274,11 @@ export default function TreatmentFormDialog({
               </Button>
             ) : null}
           </div>
+        ) : null}
+
+        {/* If the unlock expired while writing, the text stays: unlock, then save. */}
+        {mutation.error?.code === "locked" ? (
+          <TreatmentUnlockForm onUnlocked={() => mutation.reset()} />
         ) : null}
 
         <div className="flex flex-wrap items-center gap-2 border-t pt-4">

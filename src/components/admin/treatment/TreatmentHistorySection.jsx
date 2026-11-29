@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { Lock, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -12,12 +12,13 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/use-toast";
-import { fetchTreatmentHistory } from "@/lib/treatmentApi";
+import { fetchTreatmentHistory, lockTreatment } from "@/lib/treatmentApi";
 import { formatTreatmentDate } from "@/lib/treatmentNotes";
 import { clinicOutlineBtn, clinicPrimaryBtn } from "@/lib/clinicUi";
 import TreatmentDetailsDialog from "./TreatmentDetailsDialog";
 import TreatmentFormDialog from "./TreatmentFormDialog";
 import TreatmentHistoryList from "./TreatmentHistoryList";
+import TreatmentUnlockForm from "./TreatmentUnlockForm";
 
 function AppointmentPicker({ appointments, onPick, onClose }) {
   return (
@@ -99,16 +100,27 @@ export default function TreatmentHistorySection({ patientKey, patientName, medic
     return <Skeleton className="h-48 rounded-xl" />;
   }
 
+  const lock = async () => {
+    try {
+      await lockTreatment();
+      close();
+      // Drops the notes from memory, then refetches into the locked state.
+      await queryClient.resetQueries({ queryKey });
+    } catch {
+      toast({ title: "הנעילה נכשלה. נסו שוב.", variant: "destructive" });
+    }
+  };
+
   if (error) {
+    const locked = error.code === "locked";
     const denied = error.status === 401 || error.status === 403;
     return (
       <Card className={frame} dir="rtl">
         <h2 className="text-lg font-bold">היסטוריית טיפולים</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {denied
-            ? "תיעוד הטיפולים זמין רק בכניסה עם חשבון ה-Google המורשה של בעלת הקליניקה."
-            : error.message}
-        </p>
+        <p className="mt-2 text-sm text-muted-foreground">{error.message}</p>
+        {locked ? (
+          <TreatmentUnlockForm onUnlocked={() => queryClient.resetQueries({ queryKey })} />
+        ) : null}
         {!denied ? (
           <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => refetch()}>
             ניסיון נוסף
@@ -153,7 +165,13 @@ export default function TreatmentHistorySection({ patientKey, patientName, medic
             </p>
           ) : null}
         </div>
-        {documentButton("hidden min-[641px]:inline-flex")}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="ghost" size="sm" onClick={lock}>
+            <Lock className="ms-2 h-4 w-4" />
+            נעילת התיעוד
+          </Button>
+          {documentButton("hidden min-[641px]:inline-flex")}
+        </div>
       </div>
 
       {drafts.length ? (

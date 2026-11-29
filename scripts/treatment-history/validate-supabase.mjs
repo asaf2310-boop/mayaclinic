@@ -1,8 +1,8 @@
 // Validates the treatment feature against a Supabase TEST project (synthetic data).
 //   node --env-file=.env.treatment-test scripts/treatment-history/validate-supabase.mjs
 //   node scripts/treatment-history/validate-supabase.mjs --selftest   (PGlite; checks the script)
-// Apply supabase/treatment-sessions.sql to the project first. Google sign-in is NOT
-// exercised here: admin sessions are signed locally with a random secret.
+// Apply supabase/treatment-sessions.sql to the project first. Admin sessions are
+// signed locally, and the passwords are random values generated for each run.
 import assert from "node:assert/strict";
 import { randomInt, randomUUID } from "node:crypto";
 import { guardNetwork, isolateProcessEnv, loadTestEnvironment } from "./testEnv.mjs";
@@ -22,14 +22,12 @@ if (selftest) {
   env = loadTestEnvironment();
 }
 
-const MAYA = "maya.synthetic@gmail.com";
-const OUTSIDER = "outsider.synthetic@gmail.com";
+const ACTOR = "maya-treatment-password";
+const treatmentPassword = randomUUID();
 Object.assign(process.env, {
-  GOOGLE_CLIENT_ID: "validation-client",
-  GOOGLE_CLIENT_SECRET: "validation-secret",
   ADMIN_SESSION_SECRET: randomUUID(),
-  ADMIN_EMAILS: `${MAYA},${OUTSIDER}`,
-  TREATMENT_NOTES_EMAILS: MAYA,
+  ADMIN_ACCESS_PASSWORD: randomUUID(),
+  TREATMENT_ACCESS_PASSWORD: treatmentPassword,
 });
 const calls = guardNetwork(env.url, { transport });
 
@@ -43,15 +41,16 @@ function cookie(session) {
   return header.split(";")[0];
 }
 const SESSIONS = {
-  maya: cookie({ email: MAYA, method: "google" }),
-  outsider: cookie({ email: OUTSIDER, method: "google" }),
   password: cookie({ method: "password" }),
+  google: cookie({ email: "admin.synthetic@gmail.com", method: "google" }),
 };
 
 async function api(action, { method = "GET", query = {}, body, as = "maya" } = {}) {
-  const out = { status: 200, body: null };
+  const out = { status: 200, body: null, cookie: "" };
   const res = {
-    setHeader() {},
+    setHeader(name, value) {
+      if (name === "Set-Cookie") out.cookie = value.split(";")[0];
+    },
     getHeader() {},
     end() { return this; },
     status(code) { out.status = code; return this; },
@@ -61,6 +60,15 @@ async function api(action, { method = "GET", query = {}, body, as = "maya" } = {
   await adminHandler({ method, query: { action, ...query }, body, headers, socket: {} }, res);
   return out;
 }
+
+// Maya: an ordinary password session, unlocked with the treatment password.
+const unlocked = await api("treatment-unlock", {
+  method: "POST",
+  body: { password: treatmentPassword },
+  as: "password",
+});
+assert.equal(unlocked.status, 200, "unlock failed");
+SESSIONS.maya = `${SESSIONS.password}; ${unlocked.cookie}`;
 
 /** Direct REST call with the given database key. */
 async function rest(path, { key = env.serviceKey, ...options } = {}) {
@@ -184,7 +192,7 @@ await check("draft, save, finalize, edit and void each leave one audit row", asy
     audit.map((a) => a.action),
     ["create_draft", "save_draft", "finalize", "edit_final", "void"]
   );
-  assert.ok(audit.every((a) => a.actor === MAYA && a.after));
+  assert.ok(audit.every((a) => a.actor === ACTOR && a.after));
 });
 
 await check("concurrent creates with different requests: one record, others 409", async () => {
@@ -230,11 +238,11 @@ await check("database refuses deletes and audit changes with the server key", as
   assert.equal((await activeFor(appointmentId)).length, 1);
 });
 
-await check("shared password and non-allowlisted account get 403; no session 401", async () => {
+await check("admin sessions without the treatment unlock get 403; no session 401", async () => {
   const appointmentId = await appointment();
   const { body } = await save({ appointmentId, finalize: true, fields: AREAS });
   const other = await appointment();
-  for (const [as, status] of [["password", 403], ["outsider", 403], [null, 401]]) {
+  for (const [as, status] of [["password", 403], ["google", 403], [null, 401]]) {
     const out = [
       await history({ as }),
       await save({ appointmentId: other, fields: {} }, { as }),
@@ -244,7 +252,7 @@ await check("shared password and non-allowlisted account get 403; no session 401
     ];
     for (const res of out) {
       assert.equal(res.status, status, String(as));
-      assert.deepEqual(Object.keys(res.body), ["error"]);
+      assert.deepEqual(Object.keys(res.body).sort(), ["code", "error"]);
     }
   }
   assert.equal((await activeFor(other)).length, 0);

@@ -9,12 +9,13 @@ const WINDOW_MS = 15 * 60 * 1000;
 const MAX_ATTEMPTS = 8;
 const LOCK_MS = 15 * 60 * 1000;
 
-function getClientKey(req) {
+function getClientKey(req, scope = "") {
   const forwarded = String(req?.headers?.["x-forwarded-for"] || "")
     .split(",")[0]
     .trim();
   const realIp = String(req?.headers?.["x-real-ip"] || "").trim();
-  return forwarded || realIp || "unknown";
+  // A scope keeps one kind of login's failures from counting against another.
+  return scope + (forwarded || realIp || "unknown");
 }
 
 function prune(now) {
@@ -25,9 +26,9 @@ function prune(now) {
   }
 }
 
-export function getAdminLoginThrottle(req) {
+export function getAdminLoginThrottle(req, scope) {
   prune(Date.now());
-  const key = getClientKey(req);
+  const key = getClientKey(req, scope);
   const now = Date.now();
   const current = attemptsByKey.get(key);
 
@@ -42,8 +43,8 @@ export function getAdminLoginThrottle(req) {
   return { allowed: true, retryAfterSec: 0, key };
 }
 
-export function recordAdminLoginFailure(req) {
-  const key = getClientKey(req);
+export function recordAdminLoginFailure(req, scope) {
+  const key = getClientKey(req, scope);
   const now = Date.now();
   const current = attemptsByKey.get(key) || { count: 0, windowStart: now, lockedUntil: 0 };
 
@@ -61,6 +62,6 @@ export function recordAdminLoginFailure(req) {
   return current;
 }
 
-export function clearAdminLoginFailures(req) {
-  attemptsByKey.delete(getClientKey(req));
+export function clearAdminLoginFailures(req, scope) {
+  attemptsByKey.delete(getClientKey(req, scope));
 }

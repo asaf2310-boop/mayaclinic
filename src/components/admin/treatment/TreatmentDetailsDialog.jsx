@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { voidTreatment } from "@/lib/treatmentApi";
+import TreatmentUnlockForm from "./TreatmentUnlockForm";
 import { clinicOutlineBtn, clinicPrimaryBtn } from "@/lib/clinicUi";
 import {
   CANCELLED_AFTER_DOCUMENTATION_MESSAGE,
@@ -18,6 +19,7 @@ import {
   PATIENT_RESPONSE_OPTIONS,
   PRESSURE_OPTIONS,
   areaLabels,
+  formatActor,
   formatTreatmentDate,
   tagLabel,
 } from "@/lib/treatmentNotes";
@@ -88,20 +90,23 @@ export default function TreatmentDetailsDialog({ patientKey, session, onClose, o
             {session.patient_feedback ? (
               <p className="mt-1 text-xs text-muted-foreground">
                 {FEEDBACK_SOURCE_LABELS[session.patient_feedback_source]} ·{" "}
-                <bdi>{session.patient_feedback_by}</bdi> · {formatStamp(session.patient_feedback_at)}
+                <bdi>{formatActor(session.patient_feedback_by)}</bdi> · {formatStamp(session.patient_feedback_at)}
               </p>
             ) : null}
           </div>
         </dl>
 
         <p className="text-xs text-muted-foreground">
-          נערך על ידי <bdi>{session.updated_by}</bdi> ב-{formatStamp(session.updated_at)}
+          נערך על ידי <bdi>{formatActor(session.updated_by)}</bdi> ב-{formatStamp(session.updated_at)}
         </p>
 
         {mutation.error ? (
           <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
             {mutation.error.message}
           </p>
+        ) : null}
+        {mutation.error?.code === "locked" ? (
+          <TreatmentUnlockForm onUnlocked={() => mutation.reset()} />
         ) : null}
 
         {confirming ? (
