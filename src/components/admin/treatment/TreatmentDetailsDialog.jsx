@@ -11,7 +11,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { voidTreatment } from "@/lib/treatmentApi";
-import TreatmentUnlockForm from "./TreatmentUnlockForm";
 import { clinicOutlineBtn, clinicPrimaryBtn } from "@/lib/clinicUi";
 import {
   CANCELLED_AFTER_DOCUMENTATION_MESSAGE,
@@ -104,9 +103,6 @@ export default function TreatmentDetailsDialog({ patientKey, session, onClose, o
           <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
             {mutation.error.message}
           </p>
-        ) : null}
-        {mutation.error?.code === "locked" ? (
-          <TreatmentUnlockForm onUnlocked={() => mutation.reset()} />
         ) : null}
 
         {confirming ? (

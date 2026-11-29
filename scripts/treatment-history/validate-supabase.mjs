@@ -2,7 +2,7 @@
 //   node --env-file=.env.treatment-test scripts/treatment-history/validate-supabase.mjs
 //   node scripts/treatment-history/validate-supabase.mjs --selftest   (PGlite; checks the script)
 // Apply supabase/treatment-sessions.sql to the project first. Admin sessions are
-// signed locally, and the passwords are random values generated for each run.
+// signed locally with random secrets generated for each run.
 import assert from "node:assert/strict";
 import { randomInt, randomUUID } from "node:crypto";
 import { guardNetwork, isolateProcessEnv, loadTestEnvironment } from "./testEnv.mjs";
@@ -22,12 +22,10 @@ if (selftest) {
   env = loadTestEnvironment();
 }
 
-const ACTOR = "maya-treatment-password";
-const treatmentPassword = randomUUID();
+const ACTOR = "shared-admin-password";
 Object.assign(process.env, {
   ADMIN_SESSION_SECRET: randomUUID(),
   ADMIN_ACCESS_PASSWORD: randomUUID(),
-  TREATMENT_ACCESS_PASSWORD: treatmentPassword,
 });
 const calls = guardNetwork(env.url, { transport });
 
@@ -42,33 +40,22 @@ function cookie(session) {
 }
 const SESSIONS = {
   password: cookie({ method: "password" }),
-  google: cookie({ email: "admin.synthetic@gmail.com", method: "google" }),
 };
+SESSIONS.maya = SESSIONS.password;
 
-async function api(action, { method = "GET", query = {}, body, as = "maya" } = {}) {
-  const out = { status: 200, body: null, cookie: "" };
+async function api(action, { method = "GET", query = {}, body, as = "maya", host = "ofirbaby.vercel.app" } = {}) {
+  const out = { status: 200, body: null };
   const res = {
-    setHeader(name, value) {
-      if (name === "Set-Cookie") out.cookie = value.split(";")[0];
-    },
+    setHeader() {},
     getHeader() {},
     end() { return this; },
     status(code) { out.status = code; return this; },
     json(data) { out.body = data; return this; },
   };
-  const headers = { host: "ofirbaby.vercel.app", ...(as ? { cookie: SESSIONS[as] } : {}) };
+  const headers = { host, ...(as ? { cookie: SESSIONS[as] } : {}) };
   await adminHandler({ method, query: { action, ...query }, body, headers, socket: {} }, res);
   return out;
 }
-
-// Maya: an ordinary password session, unlocked with the treatment password.
-const unlocked = await api("treatment-unlock", {
-  method: "POST",
-  body: { password: treatmentPassword },
-  as: "password",
-});
-assert.equal(unlocked.status, 200, "unlock failed");
-SESSIONS.maya = `${SESSIONS.password}; ${unlocked.cookie}`;
 
 /** Direct REST call with the given database key. */
 async function rest(path, { key = env.serviceKey, ...options } = {}) {
@@ -238,20 +225,21 @@ await check("database refuses deletes and audit changes with the server key", as
   assert.equal((await activeFor(appointmentId)).length, 1);
 });
 
-await check("admin sessions without the treatment unlock get 403; no session 401", async () => {
+await check("no session gets 401; another clinic's domain gets 403", async () => {
   const appointmentId = await appointment();
   const { body } = await save({ appointmentId, finalize: true, fields: AREAS });
   const other = await appointment();
-  for (const [as, status] of [["password", 403], ["google", 403], [null, 401]]) {
+  const callers = [[{ as: null }, 401], [{ host: "holistic.example.test" }, 403]];
+  for (const [as, status] of callers) {
     const out = [
-      await history({ as }),
-      await save({ appointmentId: other, fields: {} }, { as }),
-      await save({ appointmentId: other, finalize: true, fields: AREAS }, { as }),
-      await save({ sessionId: body.id, version: 1, fields: {} }, { as }),
-      await voidIt({ sessionId: body.id, version: 1 }, { as }),
+      await history(as),
+      await save({ appointmentId: other, fields: {} }, as),
+      await save({ appointmentId: other, finalize: true, fields: AREAS }, as),
+      await save({ sessionId: body.id, version: 1, fields: {} }, as),
+      await voidIt({ sessionId: body.id, version: 1 }, as),
     ];
     for (const res of out) {
-      assert.equal(res.status, status, String(as));
+      assert.equal(res.status, status);
       assert.deepEqual(Object.keys(res.body).sort(), ["code", "error"]);
     }
   }

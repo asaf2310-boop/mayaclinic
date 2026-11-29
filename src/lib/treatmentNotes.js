@@ -47,9 +47,11 @@ export const TEXT_LIMITS = {
 
 export const CANCELLED_AFTER_DOCUMENTATION_MESSAGE = "התור בוטל לאחר התיעוד";
 
-/** Stored author -> display text. Writes are attributed to the unlock credential. */
+/** Stored author -> display text. A password login is shared, so it names no person. */
 export function formatActor(actor) {
-  return String(actor || "").replace(/^maya-treatment-password/, "מאיה (סיסמת תיעוד)");
+  const text = String(actor || "");
+  if (text === "shared-admin-password") return "כניסת ניהול בסיסמה משותפת";
+  return text.replace(/^google-admin:/, "");
 }
 
 export function tagLabel(options, value) {

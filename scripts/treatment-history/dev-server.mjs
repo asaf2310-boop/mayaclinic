@@ -1,7 +1,6 @@
 // Local preview with synthetic data: Vite + the real API handlers + in-memory Postgres.
 //   node scripts/treatment-history/dev-server.mjs [path-to-pglite/dist/index.js]
-// Then open http://localhost:5199/__test-login (a shared-password admin session) and
-// unlock with the synthetic TREATMENT_ACCESS_PASSWORD set below. Test-only: binds to 127.0.0.1 and never reaches a real service.
+// Then open http://localhost:5199/__test-login (a shared-password admin session). Test-only: binds to 127.0.0.1 and never reaches a real service.
 import { randomUUID } from "node:crypto";
 import { FAKE_SUPABASE_URL, createFakePostgrest, startPostgres } from "./pgHarness.mjs";
 import { OTHER_PATIENT, PATIENT_KEY, insertAppointment, jerusalem } from "./fixtures.mjs";
@@ -9,12 +8,11 @@ import { startLocalApp } from "./localApi.mjs";
 
 if (process.argv[2]) process.env.PGLITE_MODULE = process.argv[2];
 
-const ACTOR = "maya-treatment-password";
+const ACTOR = "shared-admin-password";
 Object.assign(process.env, {
   SUPABASE_URL: FAKE_SUPABASE_URL,
   SUPABASE_SERVICE_ROLE_KEY: "local-test-key",
   ADMIN_ACCESS_PASSWORD: "local-shared-admin-password",
-  TREATMENT_ACCESS_PASSWORD: "local-preview-treatment-only",
   ADMIN_SESSION_SECRET: randomUUID(),
   VITE_SUPABASE_URL: FAKE_SUPABASE_URL,
   VITE_SUPABASE_ANON_KEY: "local-test-anon",

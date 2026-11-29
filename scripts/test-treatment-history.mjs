@@ -10,11 +10,9 @@ import {
   OTHER_KEY, OTHER_PATIENT, PATIENT_KEY, insertAppointment, jerusalem,
 } from "./treatment-history/fixtures.mjs";
 
-const ACTOR = "maya-treatment-password";
+const ACTOR = "shared-admin-password";
 const ADMIN_GMAIL = "admin.synthetic@gmail.com";
 const SHARED = "test-shared-admin-password";
-const SECOND_SHARED = "test-second-admin-password";
-const TREATMENT = "test-treatment-only-password";
 
 Object.assign(process.env, {
   SUPABASE_URL: FAKE_SUPABASE_URL,
@@ -23,9 +21,7 @@ Object.assign(process.env, {
   GOOGLE_CLIENT_SECRET: "test-secret",
   ADMIN_SESSION_SECRET: "test-session-secret",
   ADMIN_ACCESS_PASSWORD: SHARED,
-  ADMIN_ACCESS_PASSWORD_2: SECOND_SHARED,
   ADMIN_EMAILS: ADMIN_GMAIL,
-  TREATMENT_ACCESS_PASSWORD: TREATMENT,
 });
 
 const { default: adminHandler } = await import("../api/admin.js");
@@ -37,7 +33,7 @@ const { appointmentStartInstant, hasAppointmentStarted, parseAppointmentTime } =
 
 let db;
 let calls = [];
-let maya; // shared-password admin session, unlocked for treatment notes
+let maya; // ordinary shared-password admin session
 const realFetch = globalThis.fetch;
 
 before(async () => {
@@ -59,7 +55,7 @@ beforeEach(async () => {
   await db.sql(
     "truncate treatment_session_audit, treatment_sessions, appointment_change_events, appointments cascade;"
   );
-  maya = await unlocked();
+  maya = passwordCookie();
   calls = [];
 });
 
@@ -85,23 +81,6 @@ async function call(handler, { method = "GET", query = {}, body, session = maya,
     res
   );
   return result;
-}
-let attempt = 0;
-/** Calls treatment-unlock; each call comes from its own address unless one is given. */
-const unlock = (password, { session = passwordCookie(), ip, ...extra } = {}) =>
-  call(adminHandler, {
-    method: "POST",
-    query: { action: "treatment-unlock" },
-    body: { password },
-    session,
-    headers: { "x-forwarded-for": ip || `198.51.100.${(attempt += 1)}` },
-    ...extra,
-  });
-const unlockCookieOf = (res) => String(res.headers["set-cookie"] || "").split(";")[0];
-async function unlocked(session = passwordCookie()) {
-  const res = await unlock(TREATMENT, { session });
-  assert.equal(res.status, 200, JSON.stringify(res.body));
-  return `${session}; ${unlockCookieOf(res)}`;
 }
 const history = (patientKey = PATIENT_KEY, extra = {}) =>
   call(adminHandler, { query: { action: "treatment-history", patientKey }, ...extra });
@@ -136,7 +115,24 @@ const numbered = async () =>
   (await history()).body.sessions.map((s) => `${s.number}:${s.treatment_date} ${s.appointment_snapshot.time}`);
 
 describe("access control", () => {
-  test("every treatment endpoint refuses callers without the treatment unlock", async () => {
+  test("an admin password login opens treatment history with no second step", async () => {
+    const login = await call(adminHandler, {
+      method: "POST", query: { action: "login" }, body: { password: SHARED }, session: null,
+      headers: { "x-forwarded-for": "203.0.113.9" },
+    });
+    assert.equal(login.status, 200);
+    const session = login.headers["set-cookie"].split(";")[0];
+    const appointmentId = await appt();
+    const created = await save({ appointmentId, finalize: true, fields: AREAS }, { session });
+    assert.equal(created.status, 200);
+    const view = await history(PATIENT_KEY, { session });
+    assert.equal(view.status, 200);
+    assert.equal(view.body.sessions.length, 1);
+    assert.equal(view.headers["set-cookie"], undefined);
+    assert.equal((await voidIt({ sessionId: created.body.id, version: 1 }, { session })).status, 200);
+  });
+
+  test("every treatment endpoint refuses unauthenticated and cross-clinic requests", async () => {
     const { id, version } = await finalize({}, { ...AREAS, patientFeedback: "סוד" });
     const draftAppointment = await appt({ date: "2026-10-14" });
     const auditBefore = await count("treatment_session_audit");
@@ -148,22 +144,20 @@ describe("access control", () => {
       edit: (x) => save({ sessionId: id, version, fields: { patientFeedback: "x" } }, x),
       void: (x) => voidIt({ sessionId: id, version }, x),
     };
-    const [adminPart, unlockPart] = maya.split("; ");
-    const [payload, signature] = unlockPart.split("=")[1].split(".");
-    const adminPayload = adminPart.split("=")[1].split(".")[0];
-    const google = cookie({ email: ADMIN_GMAIL, method: "google" });
-    const otherLogin = cookie({ email: "second.admin@gmail.com", method: "google" });
+    const [payload, signature] = passwordCookie().split("=")[1].split(".");
+    const expired = (() => {
+      const realNow = Date.now;
+      Date.now = () => realNow() - 13 * 60 * 60 * 1000;
+      try { return passwordCookie(); } finally { Date.now = realNow; }
+    })();
     const callers = [
       ["no session", { session: null }, 401],
       ["anon key only", { session: null, headers: { apikey: "anon", authorization: "Bearer anon" } }, 401],
-      ["unlock cookie without admin login", { session: unlockPart }, 401],
-      ["forged admin cookie", { session: `admin_session=${adminPayload}.AAAA; ${unlockPart}` }, 401],
-      ["shared-password admin", { session: adminPart }, 403],
-      ["Google admin", { session: google }, 403],
-      ["unlock copied to another login", { session: `${otherLogin}; ${unlockPart}` }, 403],
-      ["forged unlock signature", { session: `${adminPart}; treatment_unlock=${payload}.${"A".repeat(signature.length)}` }, 403],
-      ["treatment password sent as a header", { session: adminPart, headers: { authorization: `Bearer ${TREATMENT}` } }, 403],
-      ["another domain", { host: "holistic.example.test" }, 403],
+      ["password sent as a header", { session: null, headers: { authorization: `Bearer ${SHARED}` } }, 401],
+      ["forged cookie", { session: `admin_session=${payload}.${"A".repeat(signature.length)}` }, 401],
+      ["expired session", { session: expired }, 401],
+      ["another clinic's domain", { host: "holistic.example.test" }, 403],
+      ["another domain, Google admin", { host: "holistic.example.test", session: cookie({ email: ADMIN_GMAIL, method: "google" }) }, 403],
     ];
     for (const [who, extra, status] of callers) {
       for (const [name, endpoint] of Object.entries(endpoints)) {
@@ -171,108 +165,30 @@ describe("access control", () => {
         assert.equal(res.status, status, `${who} / ${name}`);
         assert.deepEqual(Object.keys(res.body).sort(), ["code", "error"], `${who} / ${name} leaked fields`);
         assert.equal(res.headers["cache-control"], "no-store");
-        assert.equal(res.headers["set-cookie"], undefined, `${who} / ${name} issued a cookie`);
       }
     }
     assert.equal(await count("treatment_sessions"), 1);
     assert.equal(await count("treatment_session_audit"), auditBefore);
   });
 
-  test("only the dedicated password unlocks, and only for a logged-in clinic admin", async () => {
-    for (const wrong of [SHARED, SECOND_SHARED, "wrong-password-value", "", undefined]) {
-      const res = await unlock(wrong);
-      assert.equal(res.status, 403, String(wrong));
-      assert.equal(res.body.code, "wrong_password");
-      assert.equal(res.headers["set-cookie"], undefined);
-    }
-    assert.equal((await unlock(TREATMENT, { session: null })).status, 401);
-    assert.equal((await unlock(TREATMENT, { host: "holistic.example.test" })).status, 403);
-    assert.equal((await unlock(TREATMENT, { method: "GET" })).status, 405);
-
-    for (const session of [passwordCookie(), cookie({ email: ADMIN_GMAIL, method: "google" })]) {
-      const res = await unlock(TREATMENT, { session });
-      assert.equal(res.status, 200);
-      assert.match(res.headers["set-cookie"], /HttpOnly; SameSite=Strict; Secure; Max-Age=1800$/);
-      assert.doesNotMatch(res.headers["set-cookie"], new RegExp(TREATMENT));
-    }
-  });
-
-  test("the regular admin login is unchanged and does not open treatment history", async () => {
-    const login = (password) =>
-      call(adminHandler, {
-        method: "POST", query: { action: "login" }, body: { password }, session: null,
-        headers: { "x-forwarded-for": "203.0.113.9" },
-      });
-    for (const password of [SHARED, SECOND_SHARED]) {
-      const res = await login(password);
-      assert.equal(res.status, 200);
-      const session = res.headers["set-cookie"].split(";")[0];
-      assert.match(session, /^admin_session=/);
-      assert.equal((await history(PATIENT_KEY, { session })).status, 403);
-    }
-    assert.equal((await login(TREATMENT)).status, 401);
-  });
-
-  test("an unset, short or shared treatment password disables access", async () => {
-    try {
-      for (const value of ["", "short-pass", SHARED, SECOND_SHARED]) {
-        process.env.TREATMENT_ACCESS_PASSWORD = value;
-        const res = await history();
-        assert.equal(res.status, 403, value);
-        assert.equal(res.body.code, "not_configured");
-        assert.equal((await unlock(value)).status, 403);
-      }
-    } finally {
-      process.env.TREATMENT_ACCESS_PASSWORD = TREATMENT;
-    }
-  });
-
-  test("unlocks expire when idle, can be locked, and end on password change", async () => {
-    const realNow = Date.now;
-    try {
-      const start = realNow();
-      Date.now = () => start + 20 * 60000;
-      const used = await history();
-      assert.equal(used.status, 200);
-      const extended = `${maya.split("; ")[0]}; ${unlockCookieOf(used)}`;
-      Date.now = () => start + 31 * 60000;
-      assert.equal((await history()).body.code, "locked");
-      assert.equal((await history(PATIENT_KEY, { session: extended })).status, 200);
-    } finally {
-      Date.now = realNow;
-    }
-
-    const locked = await call(adminHandler, { method: "POST", query: { action: "treatment-lock" } });
-    assert.equal(locked.status, 200);
-    assert.match(locked.headers["set-cookie"], /^treatment_unlock=; .*Max-Age=0$/);
-
-    try {
-      process.env.TREATMENT_ACCESS_PASSWORD = "rotated-treatment-password";
-      assert.equal((await history()).body.code, "locked");
-    } finally {
-      process.env.TREATMENT_ACCESS_PASSWORD = TREATMENT;
-    }
-  });
-
-  test("repeated wrong passwords are throttled without blocking the admin login", async () => {
-    const ip = "203.0.113.77";
-    for (let i = 0; i < 8; i += 1) {
-      assert.equal((await unlock("wrong-password-value", { ip })).status, 403);
-    }
-    assert.equal((await unlock(TREATMENT, { ip })).status, 429);
+  test("a wrong password opens nothing and the former unlock routes are gone", async () => {
     const login = await call(adminHandler, {
-      method: "POST", query: { action: "login" }, body: { password: SHARED }, session: null,
-      headers: { "x-forwarded-for": ip },
+      method: "POST", query: { action: "login" }, body: { password: "wrong-password" }, session: null,
+      headers: { "x-forwarded-for": "203.0.113.10" },
     });
-    assert.equal(login.status, 200);
+    assert.equal(login.status, 401);
+    assert.match(login.headers["set-cookie"], /Max-Age=0/);
+    for (const action of ["treatment-unlock", "treatment-lock"]) {
+      assert.equal((await call(adminHandler, { method: "POST", query: { action } })).status, 404);
+    }
   });
 
-  test("writes are attributed to the credential, plus the Google account when present", async () => {
-    const done = await finalize();
-    const google = await unlocked(cookie({ email: ADMIN_GMAIL, method: "google" }));
-    await save({ sessionId: done.id, version: 1, fields: { patientFeedback: "טוב" } }, { session: google });
+  test("writes name the credential, never an individual behind the shared password", async () => {
+    const done = await finalize({}, { ...AREAS, patientFeedback: "טוב" });
+    const google = cookie({ email: ADMIN_GMAIL, method: "google" });
+    await save({ sessionId: done.id, version: 1, fields: { patientFeedback: "תיקון" } }, { session: google });
     const actors = JSON.parse(await db.sql("select json_agg(actor order by id) from treatment_session_audit;"));
-    assert.deepEqual(actors, [ACTOR, `${ACTOR} (${ADMIN_GMAIL})`]);
+    assert.deepEqual(actors, [ACTOR, `google-admin:${ADMIN_GMAIL}`]);
   });
 
   test("generic admin CRUD and public data cannot reach treatment tables", async () => {
@@ -570,7 +486,7 @@ describe("independence from appointments, payments, messages and calendar", () =
   test("the treatment modules import no booking, payment, messaging or calendar code", () => {
     const allowed = new Set([
       "./supabaseServer.js", "./treatmentTime.js", "./treatmentAccess.js", "./treatmentSessions.js",
-      "./adminSession.js", "./adminRateLimit.js", "./clinicTenant.js", "node:crypto",
+      "./adminSession.js", "./clinicTenant.js",
       "../src/lib/customers.js", "../src/lib/treatmentNotes.js",
     ]);
     for (const name of ["treatmentHttp", "treatmentSessions", "treatmentAccess", "treatmentTime"]) {

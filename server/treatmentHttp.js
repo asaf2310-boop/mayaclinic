@@ -1,34 +1,17 @@
-// HTTP layer for the treatment-* actions of api/admin.js. Authorization comes
-// before anything is read. Only unlock and lock work without an unlocked session.
-import {
-  checkTreatmentAccess,
-  checkTreatmentAdmin,
-  clearUnlockCookie,
-  isTreatmentPasswordConfigured,
-  isTreatmentPasswordValid,
-  setUnlockCookie,
-} from "./treatmentAccess.js";
-import {
-  clearAdminLoginFailures,
-  getAdminLoginThrottle,
-  recordAdminLoginFailure,
-} from "./adminRateLimit.js";
+// HTTP layer for the treatment-* actions of api/admin.js. The admin session and the
+// clinic are checked before anything is read.
+import { checkTreatmentAccess } from "./treatmentAccess.js";
 import { TreatmentError, createTreatmentService } from "./treatmentSessions.js";
 
 const ROUTES = {
   "treatment-history": "GET",
   "treatment-save": "POST",
   "treatment-void": "POST",
-  "treatment-unlock": "POST",
-  "treatment-lock": "POST",
 };
-const THROTTLE = "treatment:";
 
 const DENIED = {
   no_session: "Admin session required",
   forbidden: "אין הרשאה לתיעוד הטיפולים",
-  locked: "תיעוד הטיפולים נעול. הזינו את סיסמת התיעוד.",
-  not_configured: "סיסמת תיעוד הטיפולים לא הוגדרה בשרת",
 };
 
 function parseBody(req) {
@@ -40,39 +23,12 @@ function parseBody(req) {
   }
 }
 
-function deny(res, { status, code }) {
-  res.status(status).json({ error: DENIED[code], code });
-}
-
-function unlock(req, res) {
-  if (!isTreatmentPasswordConfigured()) {
-    deny(res, { status: 403, code: "not_configured" });
-    return;
-  }
-  if (!getAdminLoginThrottle(req, THROTTLE).allowed) {
-    res.status(429).json({
-      error: "יותר מדי ניסיונות כושלים. נסו שוב מאוחר יותר.",
-      code: "throttled",
-    });
-    return;
-  }
-  if (!isTreatmentPasswordValid(parseBody(req)?.password)) {
-    recordAdminLoginFailure(req, THROTTLE);
-    res.status(403).json({ error: "סיסמת התיעוד שגויה", code: "wrong_password" });
-    return;
-  }
-  clearAdminLoginFailures(req, THROTTLE);
-  setUnlockCookie(req, res);
-  res.status(200).json({ ok: true });
-}
-
 export async function handleTreatmentRequest(req, res, action, service = createTreatmentService()) {
   res.setHeader("Cache-Control", "no-store");
 
-  const isDoor = action === "treatment-unlock" || action === "treatment-lock";
-  const access = isDoor ? checkTreatmentAdmin(req) : checkTreatmentAccess(req);
+  const access = checkTreatmentAccess(req);
   if (!access.ok) {
-    deny(res, access);
+    res.status(access.status).json({ error: DENIED[access.code], code: access.code });
     return;
   }
 
@@ -84,19 +40,6 @@ export async function handleTreatmentRequest(req, res, action, service = createT
     res.status(405).json({ error: "Method not allowed" });
     return;
   }
-
-  if (action === "treatment-unlock") {
-    unlock(req, res);
-    return;
-  }
-  if (action === "treatment-lock") {
-    clearUnlockCookie(req, res);
-    res.status(200).json({ ok: true });
-    return;
-  }
-
-  // Every use restarts the idle timer.
-  setUnlockCookie(req, res);
 
   const { tenantId, actor } = access;
   try {
