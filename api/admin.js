@@ -31,6 +31,7 @@ import {
 } from "../server/appointmentChangeNotify.js";
 import { syncCalendarForChangeEvent } from "../server/calendarChangeSync.js";
 import { syncClinicCalendarForAppointment } from "../server/syncClinicCalendar.js";
+import { handleTreatmentRequest } from "../server/treatmentHttp.js";
 
 // Calendar sync + change emails/SMS after appointment edits need headroom.
 export const config = {
@@ -69,6 +70,10 @@ const TENANT_ENTITIES = new Set([
   "weekly_schedule",
   "gift_vouchers",
 ]);
+
+// Column names only: anything else in `order` could rewrite the PostgREST query
+// (for example by embedding a related table into `select`).
+const ORDER_COLUMN = /^-?[a-z_][a-z0-9_]*$/;
 
 function readBody(req) {
   if (!req.body) return {};
@@ -768,6 +773,12 @@ export default async function handler(req, res) {
     return;
   }
 
+  // Treatment documentation has its own, narrower access check.
+  if (action.startsWith("treatment-")) {
+    await handleTreatmentRequest(req, res, action);
+    return;
+  }
+
   if (!hasAdminSession(req)) {
     res.status(401).json({ error: "Admin session required" });
     return;
@@ -1058,6 +1069,18 @@ export default async function handler(req, res) {
     const entity = String(req.query?.entity || "").trim();
     if (!entity) {
       res.status(400).json({ error: "entity required" });
+      return;
+    }
+
+    // Generic CRUD is limited to these tables. treatment_sessions is not one of them.
+    if (!TENANT_ENTITIES.has(entity)) {
+      res.status(400).json({ error: "Unsupported entity" });
+      return;
+    }
+
+    const order = req.query?.order;
+    if (order !== undefined && order !== "" && !ORDER_COLUMN.test(String(order))) {
+      res.status(400).json({ error: "Unsupported order" });
       return;
     }
 

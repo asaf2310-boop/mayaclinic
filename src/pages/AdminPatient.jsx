@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Navbar from "@/components/layout/Navbar";
 import PatientProfileForm from "@/components/admin/PatientProfileForm";
+import TreatmentHistorySection from "@/components/admin/treatment/TreatmentHistorySection";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,7 +35,7 @@ export default function AdminPatient() {
 
   const { data: appointments = [], isLoading: appointmentsLoading } = useQuery({
     queryKey: ["appointments"],
-    queryFn: () => base44.entities.Appointment.list("date"),
+    queryFn: () => base44.entities.Appointment.list("date", 1000),
   });
 
   const clinicAppointments = useMemo(
@@ -90,7 +91,7 @@ export default function AdminPatient() {
       <div className={`min-h-screen ${clinicSite ? `${clinicPageGradient} clinic-page-enter` : "bg-background"}`}>
         <Navbar />
         <main className="px-6 pb-16 pt-24" dir="rtl">
-          <div className="mx-auto max-w-3xl">
+          <div className="mx-auto max-w-3xl space-y-6">
             <Card className="p-8 text-center">
               <h1 className="text-2xl font-bold">מטופל לא נמצא</h1>
               <p className="mt-2 text-muted-foreground">ייתכן שהמזהה אינו תקין או שאין תורים עבור המטופל.</p>
@@ -98,6 +99,8 @@ export default function AdminPatient() {
                 <Link to="/admin">חזרה לניהול</Link>
               </Button>
             </Card>
+            {/* Finalized records outlive deleted appointments, so they stay reachable here. */}
+            <TreatmentHistorySection patientKey={decodedKey} />
           </div>
         </main>
       </div>
@@ -114,7 +117,7 @@ export default function AdminPatient() {
   return (
     <div className={`min-h-screen ${clinicSite ? `${clinicPageGradient} clinic-page-enter` : "bg-background"}`}>
       <Navbar />
-      <main className="relative px-6 pb-16 pt-24" dir="rtl">
+      <main className="relative px-6 pb-16 pt-24 max-[640px]:pb-28" dir="rtl">
         <div className="relative mx-auto max-w-6xl space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -162,6 +165,14 @@ export default function AdminPatient() {
               <p className="text-2xl font-bold">₪{customer.totalRevenue.toLocaleString("he-IL")}</p>
             </Card>
           </div>
+
+          <TreatmentHistorySection
+            key={decodedKey}
+            patientKey={decodedKey}
+            patientName={customer.name}
+            medicalBackground={profileRow?.profile?.medicalBackground}
+            cardClass={cardClass}
+          />
 
           <div className="grid gap-6 xl:grid-cols-[1fr_320px]">
             <PatientProfileForm
@@ -227,7 +238,7 @@ export default function AdminPatient() {
               </Card>
 
               <Card className={`p-4 ${cardClass}`}>
-                <p className="mb-3 text-sm font-semibold">היסטוריית טיפולים</p>
+                <p className="mb-3 text-sm font-semibold">תורי המטופל/ת</p>
                 <div className="max-h-80 space-y-2 overflow-y-auto">
                   {customer.appointments.map((appointment) => {
                     const meta = statusMeta(appointment.status, appointment.paid);
