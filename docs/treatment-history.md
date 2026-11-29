@@ -33,6 +33,31 @@ Local UI preview with a fictional patient:
 `node scripts/treatment-history/dev-server.mjs`, then open
 `http://localhost:5199/__test-login` (add `?as=password` for a shared-password session).
 
+## Validation on a Supabase test project
+
+Use a separate project with synthetic data only. The scripts refuse the production
+ref and the shared project listed in `testEnv.mjs`.
+
+1. Build the schema, in this order: `schema.sql`, `patient-profiles.sql`,
+   `weekly-schedule.sql`, `pelecard-payments.sql`, `gift-vouchers.sql`,
+   `appointment-email-delivery.sql`, `multi-tenant.sql`,
+   `customer-self-service.sql`, `security-lockdown-anon.sql`,
+   `treatment-sessions.sql` (all in `supabase/`). This order is only exercised on
+   PGlite, without `gift-vouchers.sql`; the repo has no single migration history.
+2. Copy `scripts/treatment-history/env.treatment-test.example` to
+   `.env.treatment-test` and fill it in.
+3. Run the checks:
+   `node --env-file=.env.treatment-test scripts/treatment-history/validate-supabase.mjs`
+4. Real Google sign-in:
+   `node --env-file=.env.treatment-test scripts/treatment-history/test-env-server.mjs`,
+   then sign in at `http://localhost:5199/admin` with (a) the allowlisted account,
+   (b) an admin account that is not allowlisted, (c) the shared password.
+
+**Known blocker:** `trg_prevent_appointments_conflict` from `multi-tenant.sql`
+fails on appointment inserts on PGlite (`record "existing" is not assigned yet`),
+which blocks every check that needs an appointment. Report it if it also happens
+on the test project; compare with the trigger production actually runs.
+
 ## Production rollout
 
 Do these in order. Nothing here has been run against production.

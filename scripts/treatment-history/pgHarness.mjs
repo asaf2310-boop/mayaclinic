@@ -61,7 +61,10 @@ export async function startPostgres() {
 
   // multi-tenant.sql's slot-conflict trigger declares a record named like its table
   // alias and fails on every insert. It is unrelated to treatment documentation.
-  await sql("drop trigger if exists trg_prevent_appointments_conflict on appointments;");
+  // KEEP_SLOT_TRIGGER=1 leaves it active, to show what it blocks.
+  if (!process.env.KEEP_SLOT_TRIGGER) {
+    await sql("drop trigger if exists trg_prevent_appointments_conflict on appointments;");
+  }
 
   return { sql, stop };
 }
@@ -92,7 +95,7 @@ function condition(column, raw) {
   throw new Error(`fake PostgREST: unsupported filter ${column}=${raw}`);
 }
 
-export function createFakePostgrest(sql) {
+export function createFakePostgrest(sql, { anonKey } = {}) {
   return async function respond(url, options = {}) {
     const parsed = new URL(url);
     const table = ident(parsed.pathname.replace("/rest/v1/", ""));
@@ -138,7 +141,8 @@ export function createFakePostgrest(sql) {
     }
 
     try {
-      const out = await sql(statement, { role: "service_role" });
+      const anon = anonKey && options.headers?.apikey === anonKey;
+      const out = await sql(statement, { role: anon ? "anon" : "service_role" });
       return new Response(out || "[]", { status: 200 });
     } catch (error) {
       const code = error.code || "XX000";

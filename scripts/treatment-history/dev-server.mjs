@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { FAKE_SUPABASE_URL, createFakePostgrest, startPostgres } from "./pgHarness.mjs";
 import { OTHER_PATIENT, PATIENT_KEY, insertAppointment, jerusalem } from "./fixtures.mjs";
+import { startLocalApp } from "./localApi.mjs";
 
 if (process.argv[2]) process.env.PGLITE_MODULE = process.argv[2];
 
@@ -74,42 +75,16 @@ await seed("2026-11-25", "10:30", "עיסוי רקמות עמוק", { finalize: 
 await insertAppointment(db.sql, { ...jerusalem(60 * 24 * 3), treatment_name: "עיסוי שוודי" });
 await insertAppointment(db.sql, { ...OTHER_PATIENT, date: "2026-11-01", time: "09:00" });
 
-const { createServer } = await import("vite");
-
-function apiPlugin() {
-  return {
-    name: "local-test-api",
-    configureServer(server) {
-      server.middlewares.use(async (req, res, next) => {
-        const url = new URL(req.url, "http://localhost");
-        if (url.pathname === "/__test-login") {
-          const password = url.searchParams.get("as") === "password";
-          setAdminSessionCookie(res, password ? { method: "password" } : { email: MAYA, method: "google" });
-          res.statusCode = 302;
-          res.setHeader("Location", `/admin/patient/${encodeURIComponent(PATIENT_KEY)}`);
-          res.end();
-          return;
-        }
-        if (url.pathname !== "/api/admin") return next();
-        let raw = "";
-        for await (const chunk of req) raw += chunk;
-        req.query = Object.fromEntries(url.searchParams);
-        req.body = raw;
-        req.headers.host = "localhost"; // the tenant map lists hosts without a port
-        res.status = (code) => ((res.statusCode = code), res);
-        res.json = (data) => {
-          res.setHeader("Content-Type", "application/json; charset=utf-8");
-          res.end(JSON.stringify(data));
-        };
-        await adminHandler(req, res);
-      });
-    },
-  };
-}
-
-const vite = await createServer({
-  server: { host: "127.0.0.1", port: 5199, strictPort: true },
-  plugins: [apiPlugin()],
+await startLocalApp({
+  adminHandler,
+  intercept(url, res) {
+    if (url.pathname !== "/__test-login") return false;
+    const password = url.searchParams.get("as") === "password";
+    setAdminSessionCookie(res, password ? { method: "password" } : { email: MAYA, method: "google" });
+    res.statusCode = 302;
+    res.setHeader("Location", `/admin/patient/${encodeURIComponent(PATIENT_KEY)}`);
+    res.end();
+    return true;
+  },
 });
-await vite.listen();
 console.log("Local treatment-history preview: http://localhost:5199/__test-login");
