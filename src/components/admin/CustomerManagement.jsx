@@ -22,10 +22,22 @@ import {
   UserRound,
 } from "lucide-react";
 import { ContactChannelIcon } from "@/lib/contactIcons";
-import { buildCustomers, buildWhatsAppUrl, formatDate, statusMeta } from "@/lib/customers";
+import {
+  buildCustomers,
+  buildWhatsAppUrl,
+  customerMatchesSearch,
+  formatDate,
+  statusMeta,
+} from "@/lib/customers";
 import { buildProfileMap, listPatientProfiles, profileSummaryChips } from "@/lib/patientProfiles";
 import { filterPatientProfilesForClinic, getClinicSite } from "@/lib/clinicSite";
-import { clinicGlassCard, clinicOutlineBtn, clinicTextPrimary } from "@/lib/clinicUi";
+import {
+  clinicFormLabel,
+  clinicGlassCard,
+  clinicOutlineBtn,
+  clinicPrimaryBtn,
+  clinicTextPrimary,
+} from "@/lib/clinicUi";
 
 function PatientDetailsDialog({ customer, profile, open, onOpenChange }) {
   if (!customer) return null;
@@ -199,27 +211,39 @@ export default function CustomerManagement({ appointments }) {
     [clinicPatientProfiles]
   );
 
-  const filteredCustomers = useMemo(() => {
-    const query = deferredSearchTerm.trim().toLowerCase();
-    if (!query) return customers;
-
-    return customers.filter((customer) => {
-      const searchable = [
-        customer.name,
-        customer.phone,
-        customer.email,
-        ...customer.appointments.map((appointment) => appointment.treatment_name),
-      ]
-        .join(" ")
-        .toLowerCase();
-
-      return searchable.includes(query);
-    });
-  }, [customers, deferredSearchTerm]);
+  const filteredCustomers = useMemo(
+    () => customers.filter((customer) => customerMatchesSearch(customer, deferredSearchTerm)),
+    [customers, deferredSearchTerm]
+  );
 
   return (
     <div className="space-y-6" dir="rtl">
-      <div className="grid gap-4 md:grid-cols-3">
+      <Card className={`p-4 sm:p-5 ${clinicSite ? clinicGlassCard : ""}`}>
+        <label htmlFor="customer-search" className={`block text-base ${clinicFormLabel}`}>
+          חיפוש לפי שם מטופל/ת
+        </label>
+        <div className="relative mt-2">
+          <Search className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            id="customer-search"
+            type="search"
+            value={searchTerm}
+            onChange={(event) => setSearchTerm(event.target.value)}
+            placeholder="שם פרטי, משפחה או מלא"
+            aria-describedby="customer-search-hint"
+            className="h-12 bg-white pr-11 text-base"
+          />
+        </div>
+        <p id="customer-search-hint" className="mt-2 text-xs text-muted-foreground">
+          אפשר לחפש גם לפי טלפון, אימייל או טיפול.
+          {searchTerm.trim() ? (
+            <span role="status"> נמצאו {filteredCustomers.length} תוצאות.</span>
+          ) : null}
+        </p>
+      </Card>
+
+      {/* On a phone the results sit right under the search while one is typed. */}
+      <div className={`gap-4 md:grid md:grid-cols-3 ${searchTerm.trim() ? "hidden" : "grid"}`}>
         <Card className={`p-5 ${clinicSite ? clinicGlassCard : ""}`}>
           <p className="text-sm text-muted-foreground">סה"כ לקוחות</p>
           <p className="mt-2 text-3xl font-bold">{customers.length}</p>
@@ -236,16 +260,6 @@ export default function CustomerManagement({ appointments }) {
             {customers.filter((customer) => customer.activeAppointmentsCount > 1).length}
           </p>
         </Card>
-      </div>
-
-      <div className="relative max-w-xl">
-        <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={searchTerm}
-          onChange={(event) => setSearchTerm(event.target.value)}
-          placeholder="חיפוש לפי שם, טלפון, אימייל או טיפול"
-          className="pr-9"
-        />
       </div>
 
       {filteredCustomers.length === 0 ? (
@@ -301,6 +315,14 @@ export default function CustomerManagement({ appointments }) {
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
+                      <Button asChild className={`w-full sm:w-auto ${clinicSite ? clinicPrimaryBtn : ""}`}>
+                        <Link
+                          to={`/admin/patient/${encodeURIComponent(customer.key)}`}
+                          aria-label={`פתיחת תיק מטופל/ת: ${customer.name}`}
+                        >
+                          פתיחת תיק מטופל/ת
+                        </Link>
+                      </Button>
                       <Button
                         variant="outline"
                         size="sm"
@@ -308,16 +330,6 @@ export default function CustomerManagement({ appointments }) {
                         onClick={() => setSelectedCustomer(customer)}
                       >
                         כרטיס מלא
-                      </Button>
-                      <Button
-                        asChild
-                        variant="outline"
-                        size="sm"
-                        className={clinicSite ? clinicOutlineBtn : ""}
-                      >
-                        <Link to={`/admin/patient/${encodeURIComponent(customer.key)}`}>
-                          {profile ? "עריכת תיק" : "פתיחת תיק"}
-                        </Link>
                       </Button>
                       <Badge variant={customer.marketingConsent ? "default" : "secondary"}>
                         {customer.marketingConsent ? "אישר/ה דיוור" : "לא אישר/ה דיוור"}
