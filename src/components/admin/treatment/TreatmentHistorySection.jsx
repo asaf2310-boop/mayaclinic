@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import { Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -20,7 +20,7 @@ import TreatmentDetailsDialog from "./TreatmentDetailsDialog";
 import TreatmentFormDialog from "./TreatmentFormDialog";
 import TreatmentHistoryList from "./TreatmentHistoryList";
 
-function AppointmentPicker({ appointments, onPick, onClose }) {
+function AppointmentPicker({ appointments, loading, onPick, onClose }) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent dir="rtl" className="max-h-[85dvh] max-w-xl overflow-y-auto">
@@ -30,7 +30,12 @@ function AppointmentPicker({ appointments, onPick, onClose }) {
             תורים מאושרים או שהושלמו, שכבר התחילו. תור אחד בכל פעם.
           </DialogDescription>
         </DialogHeader>
-        {appointments.length === 0 ? (
+        {loading ? (
+          <p role="status" className="flex items-center justify-center gap-2 py-6 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            טוען תורים…
+          </p>
+        ) : appointments.length === 0 ? (
           <p className="py-4 text-center text-sm text-muted-foreground">אין תורים שאפשר לתעד.</p>
         ) : (
           <ul className="space-y-2">
@@ -103,28 +108,7 @@ export default function TreatmentHistorySection({
 
   const frame = `p-4 sm:p-6 ${cardClass}`;
 
-  if (isLoading) {
-    return <Skeleton className="h-48 rounded-xl" />;
-  }
-
-  if (error) {
-    const denied = error.status === 401 || error.status === 403;
-    return (
-      <Card className={frame} dir="rtl">
-        <h2 className="text-lg font-bold">היסטוריית טיפולים</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {error.status === 401 ? "פג תוקף הכניסה. התחברו שוב לניהול." : error.message}
-        </p>
-        {!denied ? (
-          <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => refetch()}>
-            ניסיון נוסף
-          </Button>
-        ) : null}
-      </Card>
-    );
-  }
-
-  const { sessions = [], drafts = [], appointments = [] } = data || {};
+  const { sessions = [], drafts = [] } = data || {};
   const latest = sessions[0];
   const name = patientName || data?.patientName || "";
 
@@ -146,7 +130,45 @@ export default function TreatmentHistorySection({
     </Button>
   );
 
-  return (
+  const withDocumentAction = (body) => (
+    <>
+      {body}
+      {mobileActionSlot
+        ? createPortal(documentButton("w-full min-[641px]:hidden"), mobileActionSlot)
+        : null}
+      {dialog?.type === "picker" ? (
+        <AppointmentPicker
+          loading={isLoading}
+          appointments={data?.appointments || []}
+          onPick={pick}
+          onClose={close}
+        />
+      ) : null}
+    </>
+  );
+
+  if (isLoading) {
+    return withDocumentAction(<Skeleton className="h-48 rounded-xl" />);
+  }
+
+  if (error) {
+    const denied = error.status === 401 || error.status === 403;
+    return (
+      <Card className={frame} dir="rtl">
+        <h2 className="text-lg font-bold">היסטוריית טיפולים</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          {error.status === 401 ? "פג תוקף הכניסה. התחברו שוב לניהול." : error.message}
+        </p>
+        {!denied ? (
+          <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => refetch()}>
+            ניסיון נוסף
+          </Button>
+        ) : null}
+      </Card>
+    );
+  }
+
+  return withDocumentAction(
     <Card className={frame} dir="rtl">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
@@ -216,13 +238,6 @@ export default function TreatmentHistorySection({
         )}
       </div>
 
-      {mobileActionSlot
-        ? createPortal(documentButton("w-full min-[641px]:hidden"), mobileActionSlot)
-        : null}
-
-      {dialog?.type === "picker" ? (
-        <AppointmentPicker appointments={appointments} onPick={pick} onClose={close} />
-      ) : null}
       {dialog?.type === "form" ? (
         <TreatmentFormDialog
           key={dialog.target.session?.id || dialog.target.appointment.id}
