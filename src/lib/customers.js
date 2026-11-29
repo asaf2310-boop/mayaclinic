@@ -29,6 +29,41 @@ export const buildWhatsAppUrl = (phone) => {
   return `https://wa.me/972${localNumber}`;
 };
 
+// Hebrew-friendly comparison: no niqqud, one kind of geresh/gershayim and hyphen.
+const normalizeSearchText = (value) =>
+  String(value || "")
+    .normalize("NFC")
+    .replace(/[\u0591-\u05BD\u05BF-\u05C7]/g, "")
+    .replace(/[\u05F3\u2018\u2019]/g, "'")
+    .replace(/[\u05F4\u201C\u201D]/g, '"')
+    .replace(/[\u05BE\u2010-\u2015-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+
+/**
+ * Admin customer search. A name matches when every typed word appears in it, in any
+ * order. Phone, email and treatment names match the typed text as it is.
+ */
+export function customerMatchesSearch(customer, search) {
+  const query = String(search || "").trim().toLowerCase();
+  if (!query) return true;
+
+  const searchable = [
+    customer.name,
+    customer.phone,
+    customer.email,
+    ...(customer.appointments || []).map((appointment) => appointment.treatment_name),
+  ]
+    .join(" ")
+    .toLowerCase();
+  if (searchable.includes(query)) return true;
+
+  const name = normalizeSearchText(customer.name);
+  const words = normalizeSearchText(search).split(" ").filter(Boolean);
+  return words.length > 0 && words.every((word) => name.includes(word));
+}
+
 export function buildCustomers(appointments) {
   const groups = new Map();
 

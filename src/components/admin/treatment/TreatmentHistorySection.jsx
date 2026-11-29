@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { createPortal } from "react-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -68,7 +69,14 @@ function AppointmentPicker({ appointments, onPick, onClose }) {
   );
 }
 
-export default function TreatmentHistorySection({ patientKey, patientName, medicalBackground, cardClass = "" }) {
+/** mobileActionSlot: element near the page title that hosts the button up to 640px. */
+export default function TreatmentHistorySection({
+  patientKey,
+  patientName,
+  medicalBackground,
+  cardClass = "",
+  mobileActionSlot = null,
+}) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [dialog, setDialog] = useState(null);
@@ -139,7 +147,7 @@ export default function TreatmentHistorySection({ patientKey, patientName, medic
   );
 
   return (
-    <Card className={`${frame} pb-24 min-[641px]:pb-6`} dir="rtl">
+    <Card className={frame} dir="rtl">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-lg font-bold">
@@ -151,7 +159,8 @@ export default function TreatmentHistorySection({ patientKey, patientName, medic
             </p>
           ) : null}
         </div>
-        {documentButton("hidden min-[641px]:inline-flex")}
+        {/* Without a slot (no patient title on the page) it stays here on mobile too. */}
+        {documentButton(mobileActionSlot ? "hidden min-[641px]:inline-flex" : "")}
       </div>
 
       {drafts.length ? (
@@ -207,9 +216,9 @@ export default function TreatmentHistorySection({ patientKey, patientName, medic
         )}
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t bg-white/95 p-3 min-[641px]:hidden">
-        {documentButton("w-full")}
-      </div>
+      {mobileActionSlot
+        ? createPortal(documentButton("w-full min-[641px]:hidden"), mobileActionSlot)
+        : null}
 
       {dialog?.type === "picker" ? (
         <AppointmentPicker appointments={appointments} onPick={pick} onClose={close} />

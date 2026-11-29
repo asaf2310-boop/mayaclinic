@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Navbar from "@/components/layout/Navbar";
@@ -32,6 +32,7 @@ export default function AdminPatient() {
   const decodedKey = decodeURIComponent(patientKey);
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const [mobileActionSlot, setMobileActionSlot] = useState(null);
 
   const { data: appointments = [], isLoading: appointmentsLoading } = useQuery({
     queryKey: ["appointments"],
@@ -117,11 +118,12 @@ export default function AdminPatient() {
   return (
     <div className={`min-h-screen ${clinicSite ? `${clinicPageGradient} clinic-page-enter` : "bg-background"}`}>
       <Navbar />
-      <main className="relative px-6 pb-16 pt-24 max-[640px]:pb-28" dir="rtl">
+      <main className="relative px-6 pb-16 pt-24" dir="rtl">
         <div className="relative mx-auto max-w-6xl space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
+            <div className="max-[640px]:w-full">
               <h1 className={`text-3xl font-bold ${clinicSite ? clinicTextHeading : ""}`}>{customer.name}</h1>
+              <div ref={setMobileActionSlot} className="mt-3 empty:hidden min-[641px]:hidden" />
               <p className="mt-1 text-sm text-muted-foreground">תיק מטופל — מגע שיקומי</p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -172,6 +174,7 @@ export default function AdminPatient() {
             patientName={customer.name}
             medicalBackground={profileRow?.profile?.medicalBackground}
             cardClass={cardClass}
+            mobileActionSlot={mobileActionSlot}
           />
 
           <div className="grid gap-6 xl:grid-cols-[1fr_320px]">

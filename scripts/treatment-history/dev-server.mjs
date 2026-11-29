@@ -71,6 +71,16 @@ await seed("2026-11-25", "10:30", "עיסוי רקמות עמוק", { finalize: 
 await insertAppointment(db.sql, { ...jerusalem(60 * 24 * 3), treatment_name: "עיסוי שוודי" });
 await insertAppointment(db.sql, { ...OTHER_PATIENT, date: "2026-11-01", time: "09:00" });
 
+// More fictional patients, for trying the customer search.
+for (const [patient_name, patient_phone, patient_email] of [
+  ["יעל בדויה-לדוגמה", "050-0000003", "yael@example.test"],
+  ["נועם פיקטיבי", "050-0000004", "noam@example.test"],
+]) {
+  await insertAppointment(db.sql, {
+    patient_name, patient_phone, patient_email, date: "2026-11-10", time: "12:00",
+  });
+}
+
 await startLocalApp({
   adminHandler,
   intercept(url, res) {
