@@ -5,6 +5,7 @@ import {
   readBookAgainContactFromLocationState,
 } from "@/lib/bookAgain";
 import { emitBookingFunnelEvent } from "@/lib/ofirbabyAnalytics";
+import { readPendingPaybox } from "@/lib/payboxPending";
 import { Button } from "@/components/ui/button";
 import React, { useState, useEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -119,6 +120,17 @@ export default function Book() {
     const nextTreatment = pickPublicBookingTreatment(visibleTreatments, clinicSite);
     if (nextTreatment) setSelectedTreatment(nextTreatment);
   }, [clinicSite, isMoment, isMeridian, meridianVerified, selectedTreatment, visibleTreatments]);
+
+  // Back from PayBox after a page reload: return to the confirmation step.
+  // Keep this after the effects above, which reset or preselect booking state.
+  useEffect(() => {
+    if (paymentMethod !== "credit") return;
+    const pending = readPendingPaybox();
+    if (!pending) return;
+    setSelectedTreatment(pending.treatment);
+    setSavedFormData(pending.formData);
+    setPendingFormData(pending.formData);
+  }, [paymentMethod]);
 
   const handleFormSubmit = (formData) => {
     setSavedFormData(formData);

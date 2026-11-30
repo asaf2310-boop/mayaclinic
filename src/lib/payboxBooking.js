@@ -1,6 +1,6 @@
 /**
- * PayBox external link — create the appointment + confirmation emails first,
- * then the UI opens the clinic PayBox URL. No server webhook exists for these
+ * PayBox external link — the UI opens the clinic PayBox URL, and calls this only
+ * after the customer confirms they paid. No server webhook exists for these
  * static PayBox links, so payment is not verified (paid stays false).
  */
 
