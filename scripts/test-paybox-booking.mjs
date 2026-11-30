@@ -23,22 +23,32 @@ const paymentStepSrc = readFileSync(
 assert.match(
   paymentStepSrc,
   /createPayboxBooking/,
-  "PaymentStep must create PayBox booking before opening the link"
+  "PaymentStep must create the PayBox booking"
+);
+const startHandler = paymentStepSrc.slice(
+  paymentStepSrc.indexOf("const handleStartPayboxPayment"),
+  paymentStepSrc.indexOf("const handleCancelPayboxPayment")
+);
+assert.ok(startHandler.includes("savePendingPaybox"), "start handler not found");
+assert.doesNotMatch(
+  startHandler,
+  /createPayboxBooking/,
+  "opening PayBox must not book an appointment"
 );
 assert.match(
   paymentStepSrc,
-  /openPayboxLink\(payboxLink\)/,
-  "PayBox link must open only after createPayboxBooking succeeds"
+  /if \(!payboxPaid \|\| payboxBookingInFlight\.current\) return;[\s\S]*await createPayboxBooking/,
+  "booking must require the customer's payment confirmation"
+);
+assert.equal(
+  paymentStepSrc.match(/createPayboxBooking\(/g).length,
+  1,
+  "only the confirmation handler may book"
 );
 assert.match(
   paymentStepSrc,
   /payboxSuccess/,
   "PayBox success UI must require persisted appointments"
-);
-assert.doesNotMatch(
-  paymentStepSrc,
-  /const handleStartPayboxPayment = \(\) => \{\s*const result = openPayboxLink/,
-  "must not open PayBox without creating an appointment"
 );
 
 const clientSrc = readFileSync(join(root, "../src/lib/payboxBooking.js"), "utf8");
@@ -105,8 +115,28 @@ assert.match(
 const paymentLinksSrc = readFileSync(join(root, "../src/lib/paymentLinks.js"), "utf8");
 assert.match(
   paymentLinksSrc,
-  /openPayboxLink/,
+  /getPayboxPaymentDetails/,
   "PayBox still opens external links.payboxapp.com (no webhook)"
 );
+
+const { savePendingPaybox, readPendingPaybox, clearPendingPaybox, PAYBOX_PENDING_TTL_MS } =
+  await import("../src/lib/payboxPending.js");
+const items = new Map();
+const storage = {
+  getItem: (key) => items.get(key) ?? null,
+  setItem: (key, value) => items.set(key, value),
+  removeItem: (key) => items.delete(key),
+};
+const pending = {
+  formData: { patient_name: "בדיקה", appointments: [{ date: "2030-01-01", time: "10:00" }] },
+  treatment: { id: "t1", name: "טיפול", price: 250 },
+};
+savePendingPaybox(pending, { storage, now: 1000 });
+assert.deepEqual(readPendingPaybox({ storage, now: 2000 }).formData, pending.formData);
+assert.equal(readPendingPaybox({ storage, now: 1000 + PAYBOX_PENDING_TTL_MS }), null);
+assert.equal(items.size, 0, "expired pending payment must be removed");
+savePendingPaybox(pending, { storage });
+clearPendingPaybox({ storage });
+assert.equal(readPendingPaybox({ storage }), null);
 
 console.log("paybox booking confirm email path: ok");

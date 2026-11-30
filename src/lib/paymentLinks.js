@@ -53,24 +53,3 @@ export async function copyText(text) {
   document.execCommand("copy");
   document.body.removeChild(textarea);
 }
-
-function openUrlInPayboxContext(url) {
-  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
-  const isMobile = /Android|iPhone|iPad|iPod/i.test(ua);
-
-  if (isMobile) {
-    window.location.href = url;
-  } else {
-    window.open(url, "_blank", "noopener,noreferrer");
-  }
-}
-
-export function openPayboxLink(payboxLink) {
-  const details = getPayboxPaymentDetails(payboxLink);
-  if (!details.isConfigured) {
-    return { opened: false, missingConfig: true, ...details };
-  }
-
-  openUrlInPayboxContext(details.url);
-  return { opened: true, ...details };
-}

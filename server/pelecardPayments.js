@@ -743,8 +743,8 @@ export async function createCashBooking(rawBooking = {}) {
 }
 
 /**
- * PayBox external payment link — reserve the appointment now, then the client
- * opens the clinic's PayBox URL. There is no PayBox webhook/return for these
+ * PayBox external payment link — the client opens the clinic's PayBox URL,
+ * pays, and confirms on the site; only then is the appointment created here. There is no PayBox webhook/return for these
  * static links.payboxapp.com URLs, so payment is NOT verified server-side
  * (paid remains false; no Invoice4U). Patient + clinic emails still fire after
  * persistence, same as cash-on-arrival.
@@ -778,7 +778,7 @@ export async function createPayboxBooking(rawBooking = {}) {
   await maybeSendClinicBookingNotify(persisted.createdRows, {
     sourceLabel: "PayBox",
     extraNote:
-      "הלקוח בחר תשלום ב-PayBox. הקישור חיצוני — אין webhook; יש לוודא שהתשלום התקבל באפליקציית PayBox.",
+      "הלקוח אישר באתר ששילם ב-PayBox. הקישור חיצוני — אין webhook; יש לוודא שהתשלום התקבל באפליקציית PayBox.",
   });
 
   return { createdIds: persisted.createdIds, appointments: persisted.createdRows };

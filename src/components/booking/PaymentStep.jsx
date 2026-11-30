@@ -1,5 +1,5 @@
 import { bookingUrl } from "@/lib/bookingMount";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ArrowRight, Banknote, CheckCircle2, CreditCard, Gift, Loader2, Lock, ShieldCheck, Wallet } from "lucide-react";
 import { format } from "date-fns";
 import { motion } from "framer-motion";
@@ -18,9 +18,13 @@ import {
 } from "@/lib/pelecard";
 import {
   getPayboxPaymentDetails,
-  openPayboxLink,
   resolvePayboxLink,
 } from "@/lib/paymentLinks";
+import {
+  clearPendingPaybox,
+  readPendingPaybox,
+  savePendingPaybox,
+} from "@/lib/payboxPending";
 import {
   createMeridianBooking,
 } from "@/lib/meridianBooking";
@@ -35,6 +39,7 @@ import {
 } from "@/lib/bookingEmailValidation";
 import { getClinicTenantId } from "@/lib/tenant";
 import BookingSuccess from "./BookingSuccess";
+import PayboxConfirmPanel from "./PayboxConfirmPanel";
 import { redeemGiftVoucher } from "@/lib/giftVoucher";
 import { getBookingAnalyticsContext } from "@/lib/ofirbabyAnalytics";
 
@@ -101,6 +106,13 @@ export default function PaymentStep({
   const [isPayboxConfirming, setIsPayboxConfirming] = useState(false);
   const [payboxError, setPayboxError] = useState("");
   const [payboxSuccess, setPayboxSuccess] = useState(null);
+  // True once the PayBox link was opened and the booking still awaits confirmation.
+  const [payboxStarted, setPayboxStarted] = useState(
+    () => paymentMethod === "credit" && Boolean(readPendingPaybox())
+  );
+  const [payboxPaid, setPayboxPaid] = useState(false);
+  // Blocks a second tap that lands before the button re-renders as disabled.
+  const payboxBookingInFlight = useRef(false);
   const [voucherCode, setVoucherCode] = useState("");
   const [voucherLoading, setVoucherLoading] = useState(false);
   const [voucherError, setVoucherError] = useState("");
@@ -255,20 +267,11 @@ export default function PaymentStep({
     setShowCheckout(true);
   };
 
-  const handleStartPayboxPayment = async () => {
-    const payboxLink = resolvePayboxLink(treatment, clinicSite);
-    const linkDetails = getPayboxPaymentDetails(payboxLink, totalPrice);
-    if (!linkDetails.isConfigured) {
-      toast({
-        title: "קישור PayBox חסר",
-        description: "לא הוגדר קישור PayBox עבור טיפול זה.",
-        variant: "destructive",
-      });
-      return;
-    }
-
+  /** Runs on the PayBox link tap. Opens the group only; nothing is booked yet. */
+  const handleStartPayboxPayment = (event) => {
     const emailCheck = validateBookingEmail(formData.patient_email, { required: true });
     if (!emailCheck.ok) {
+      event.preventDefault();
       setPayboxError(bookingEmailErrorMessage(emailCheck.error));
       toast({
         title: "נדרש אימייל תקין",
@@ -278,10 +281,31 @@ export default function PaymentStep({
       return;
     }
 
+    savePendingPaybox({ formData, treatment });
+    setPayboxError("");
+    setPayboxStarted(true);
+  };
+
+  const handleCancelPayboxPayment = () => {
+    clearPendingPaybox();
+    setPayboxStarted(false);
+    setPayboxPaid(false);
+    setPayboxError("");
+  };
+
+  /** The only place a PayBox appointment is created: after the customer confirms. */
+  const handleConfirmPayboxBooking = async () => {
+    if (!payboxPaid || payboxBookingInFlight.current) return;
+    const emailCheck = validateBookingEmail(formData.patient_email, { required: true });
+    if (!emailCheck.ok) {
+      setPayboxError(bookingEmailErrorMessage(emailCheck.error));
+      return;
+    }
+
+    payboxBookingInFlight.current = true;
     setIsPayboxConfirming(true);
     setPayboxError("");
     try {
-      // Create appointment + emails first — PayBox links have no webhook/return.
       const created = await createPayboxBooking({
         patient_name: formData.patient_name,
         patient_phone: formData.patient_phone,
@@ -302,9 +326,7 @@ export default function PaymentStep({
         throw new Error("לא ניתן לשמור את התור");
       }
 
-      // Open PayBox after the booking is persisted (mobile may leave this page).
-      openPayboxLink(payboxLink);
-
+      clearPendingPaybox();
       setPayboxSuccess({
         appointments: persistedAppointments,
         treatment_name:
@@ -317,7 +339,7 @@ export default function PaymentStep({
           formData.treatment_price ??
           null,
         patient_email: emailCheck.normalized,
-        payment_note: "תשלום ב-PayBox (קישור חיצוני)",
+        payment_note: "תשלום ב-PayBox (לפי אישורכם)",
       });
     } catch (error) {
       const raw = String(error?.message || "").trim();
@@ -327,6 +349,7 @@ export default function PaymentStep({
         looksLikeJsError || !raw ? "לא ניתן לאשר את התור. נסו שוב." : raw
       );
     } finally {
+      payboxBookingInFlight.current = false;
       setIsPayboxConfirming(false);
     }
   };
@@ -603,7 +626,9 @@ export default function PaymentStep({
             <p className={`mx-auto max-w-sm text-sm leading-relaxed sm:text-base ${mutedClass}`}>
               {isMeridian
                 ? "אשרו את פרטי התור. מזהה מרידיאן כבר אומת."
-                : "לפני אישור התור, יש לשלם את עלות הטיפול בכרטיס אשראי"}
+                : payboxStarted
+                  ? "אשרו את התשלום כדי לקבוע את התור"
+                  : "לפני אישור התור, יש לשלם את עלות הטיפול בכרטיס אשראי"}
             </p>
           )}
         </div>
@@ -744,6 +769,20 @@ export default function PaymentStep({
                 </span>
               </button>
             </div>
+          ) : payboxStarted ? (
+            <PayboxConfirmPanel
+              amount={payboxDetails.amountDisplay}
+              url={payboxDetails.url}
+              paid={payboxPaid}
+              onPaidChange={setPayboxPaid}
+              onConfirm={handleConfirmPayboxBooking}
+              onCancel={handleCancelPayboxPayment}
+              confirming={isPayboxConfirming}
+              error={payboxError}
+              ctaClass={ctaClass}
+              valueClass={valueClass}
+              mutedClass={mutedClass}
+            />
           ) : (
             <>
               <button
@@ -774,28 +813,26 @@ export default function PaymentStep({
                   />
                 </span>
               </button>
-              <button
-                type="button"
-                onClick={handleStartPayboxPayment}
-                disabled={!payboxDetails.isConfigured || isPayboxConfirming}
-                className={`mb-2.5 flex w-full items-center justify-center gap-2.5 border px-4 py-3.5 text-[15px] font-semibold transition-transform active:scale-[0.99] disabled:opacity-60 sm:gap-3 sm:px-6 sm:py-4 sm:text-base ${
+              {payboxDetails.isConfigured ? (
+                // A real link, so phones hand it to the PayBox app and keep this page open.
+                <a
+                  href={payboxDetails.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={handleStartPayboxPayment}
+                  className={`mb-2.5 flex w-full items-center justify-center gap-2.5 border px-4 py-3.5 text-[15px] font-semibold transition-transform active:scale-[0.99] disabled:opacity-60 sm:gap-3 sm:px-6 sm:py-4 sm:text-base ${
                   clinicSite
                     ? "rounded-2xl border-[#D5E0D8] bg-white/90 text-[#2F3E35] hover:bg-[var(--ofir-f7faf8,#F7FAF8)]"
                     : "rounded-xl border-border bg-background text-foreground"
                 }`}
-                aria-label={`תשלום בפייבוקס על סך ${payboxDetails.amountDisplay}`}
-              >
-                {isPayboxConfirming ? (
-                  <Loader2 className="h-5 w-5 shrink-0 animate-spin" />
-                ) : (
+                  aria-label={`תשלום בפייבוקס על סך ${payboxDetails.amountDisplay}`}
+                >
                   <Wallet className="h-5 w-5 shrink-0" />
-                )}
-                <span className="leading-none">
-                  {isPayboxConfirming
-                    ? "מאשרים תור ופותחים PayBox…"
-                    : `תשלום בפייבוקס · ${payboxDetails.amountDisplay}`}
-                </span>
-              </button>
+                  <span className="leading-none">
+                    תשלום בפייבוקס · {payboxDetails.amountDisplay}
+                  </span>
+                </a>
+              ) : null}
               {payboxError && (
                 <p className="mb-2 text-center text-sm text-[#9B2C2C]">{payboxError}</p>
               )}
@@ -829,7 +866,7 @@ export default function PaymentStep({
               </p>
               {payboxDetails.isConfigured && (
                 <p className={`text-center text-xs sm:text-[13px] ${mutedClass}`}>
-                  או אישור תור + פתיחת קישור תשלום PayBox (יישלח אימייל אישור)
+                  בפייבוקס: משלמים בקבוצה, חוזרים לאתר ומאשרים — ורק אז התור נקבע
                 </p>
               )}
               <p className={`text-center text-xs sm:text-[13px] ${mutedClass}`}>
@@ -909,8 +946,10 @@ export default function PaymentStep({
             setInitError("");
             return;
           }
+          clearPendingPaybox();
           onBack?.();
         }}
+        disabled={isPayboxConfirming}
         className={`relative flex w-full items-center justify-center gap-1 py-2.5 text-sm transition-colors ${
           clinicSite
             ? `${clinicTextMuted} hover:text-[var(--ofir-5d7f6d,#5D7F6D)]`
