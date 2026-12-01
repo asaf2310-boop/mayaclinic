@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import {
@@ -17,9 +18,7 @@ import {
 import { Loader2, Save, Trash2, RotateCcw, ChevronRight, ChevronLeft, CalendarDays, CalendarRange } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 import { restoreDefaultAvailability, clearAvailabilityClearedMark } from "@/lib/mayaBootstrap";
-import { DAY_NAMES, DAY_NAMES_FULL } from "@/lib/weeklySchedule";
-import { formatSlotRanges } from "@/lib/slotRanges";
-import TimeRangesEditor from "@/components/admin/TimeRangesEditor";
+import { ALL_SLOTS, DAY_NAMES, DAY_NAMES_FULL } from "@/lib/weeklySchedule";
 import WeeklyScheduleEditor from "@/components/admin/WeeklyScheduleEditor";
 import { format, addMonths, subMonths, addDays, startOfMonth, endOfMonth, eachDayOfInterval, isBefore, startOfDay } from "date-fns";
 import { he } from "date-fns/locale";
@@ -74,6 +73,12 @@ export default function AvailabilityManager() {
       setEditSlots(availMap[selectedDate]?.slots || []);
     }
   }, [selectedDate, clinicAvailabilityRecords]);
+
+  const toggleSlot = (slot) => {
+    setEditSlots((prev) =>
+      prev.includes(slot) ? prev.filter((s) => s !== slot) : [...prev, slot].sort()
+    );
+  };
 
   const handleSave = async () => {
     if (!selectedDate) return;
@@ -145,7 +150,7 @@ export default function AvailabilityManager() {
       await queryClient.invalidateQueries({ queryKey: ["availability"] });
       toast({
         title: `הוחל על ${targetDates.length} ${selectedWeekdayShort ? `ימי ${selectedWeekdayShort}` : "תאריכים"}`,
-        description: `אותן שעות נשמרו לכל ימי ${selectedWeekdayShort || "השבוע"} הקרובים (עד ${APPLY_WEEKDAY_HORIZON_WEEKS} שבועות קדימה): ${formatSlotRanges(slots)}`,
+        description: `אותן ${slots.length} שעות נשמרו לכל ימי ${selectedWeekdayShort || "השבוע"} הקרובים (עד ${APPLY_WEEKDAY_HORIZON_WEEKS} שבועות קדימה): ${slots.join(", ")}`,
       });
     } catch (error) {
       toast({
@@ -345,12 +350,32 @@ export default function AvailabilityManager() {
                 )}
               </div>
 
-              <TimeRangesEditor
-                key={selectedDate}
-                slots={editSlots}
-                onChange={setEditSlots}
-                disabled={saving}
-              />
+              <div>
+                <p className="text-sm text-muted-foreground mb-3">בחרי שעות פנויות:</p>
+                <div className="flex flex-wrap gap-2">
+                  {ALL_SLOTS.map((slot) => {
+                    const sel = editSlots.includes(slot);
+                    return (
+                      <button
+                        key={slot}
+                        type="button"
+                        onClick={() => toggleSlot(slot)}
+                        className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-all ${
+                          sel
+                            ? "bg-primary text-primary-foreground border-primary"
+                            : "bg-background text-muted-foreground border-border hover:border-primary/40"
+                        }`}
+                      >
+                        {slot}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {editSlots.length > 0 && (
+                <Badge variant="secondary">{editSlots.length} שעות נבחרו</Badge>
+              )}
 
               <Button onClick={handleSave} disabled={saving} className="w-full gap-2 rounded-xl">
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
@@ -368,7 +393,7 @@ export default function AvailabilityManager() {
                   {selectedWeekdayShort ? `החל על כל ימי ${selectedWeekdayShort} הקרובים` : "החל על אותו יום בשבוע בהמשך"}
                 </button>
                 <p className="text-center text-xs text-muted-foreground">
-                  מחיל את השעות שהוגדרו על כל ימי {selectedWeekdayShort || "השבוע"} הקרובים (עד {APPLY_WEEKDAY_HORIZON_WEEKS} שבועות קדימה).
+                  מחיל את השעות המסומנות על כל ימי {selectedWeekdayShort || "השבוע"} הקרובים (עד {APPLY_WEEKDAY_HORIZON_WEEKS} שבועות קדימה).
                 </p>
               </>
             </Card>

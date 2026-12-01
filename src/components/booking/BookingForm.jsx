@@ -295,7 +295,6 @@ export default function BookingForm({
         <div ref={timeSlotsRef} className="scroll-mt-24">
           <TimeSlotSelector
             slots={availableSlots}
-            appointments={clinicAppointmentsForDate}
             selectedSlot={form.time}
             onSelect={(slot) => handleChange("time", slot)}
             isLoading={loadingAppointments && availableSlots.length === 0}
