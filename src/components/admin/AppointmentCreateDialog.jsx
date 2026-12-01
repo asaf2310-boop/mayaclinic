@@ -6,7 +6,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import HourGroupedSlots from "@/components/booking/HourGroupedSlots";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -300,19 +301,15 @@ export default function AppointmentCreateDialog({
             {availableSlots.length > 0 ? (
               <div className="space-y-2">
                 <Label>שעות פנויות ליום זה</Label>
-                <div className="flex flex-wrap gap-2">
-                  {availableSlots.map((slot) => (
-                    <Button
-                      key={slot}
-                      type="button"
-                      size="sm"
-                      variant={form.time === slot ? "default" : "outline"}
-                      onClick={() => setField("time", slot)}
-                    >
-                      {slot}
-                    </Button>
-                  ))}
-                </div>
+                <HourGroupedSlots
+                  key={form.date}
+                  slots={availableSlots}
+                  selectedSlot={form.time}
+                  onSelect={(slot) => setField("time", slot)}
+                  buttonClass={(selected) =>
+                    buttonVariants({ variant: selected ? "default" : "outline", size: "sm" })
+                  }
+                />
               </div>
             ) : null}
 

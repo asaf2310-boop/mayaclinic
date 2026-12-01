@@ -9,7 +9,6 @@ import { Loader2, CalendarRange, Save } from "lucide-react";
 import { useToast } from "@/components/ui/use-toast";
 import { clearAvailabilityClearedMark } from "@/lib/mayaBootstrap";
 import {
-  ALL_SLOTS,
   APPLY_DAY_OPTIONS,
   DAY_NAMES,
   DAY_NAMES_FULL,
@@ -17,33 +16,10 @@ import {
   normalizeWeeklyRecords,
   planWeeklyAvailabilityApply,
 } from "@/lib/weeklySchedule";
+import { formatSlotRanges } from "@/lib/slotRanges";
+import TimeRangesEditor from "@/components/admin/TimeRangesEditor";
 import { filterByClinicTenant, getClinicSite } from "@/lib/clinicSite";
 import { clinicOutlineBtn, clinicPrimaryBtn } from "@/lib/clinicUi";
-
-function SlotGrid({ slots, onToggle, disabled }) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {ALL_SLOTS.map((slot) => {
-        const selected = slots.includes(slot);
-        return (
-          <button
-            key={slot}
-            type="button"
-            disabled={disabled}
-            onClick={() => onToggle(slot)}
-            className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-all disabled:opacity-50 ${
-              selected
-                ? "bg-primary text-primary-foreground border-primary"
-                : "bg-background text-muted-foreground border-border hover:border-primary/40"
-            }`}
-          >
-            {slot}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
 
 export default function WeeklyScheduleEditor({ availabilityRecords = [] }) {
   const queryClient = useQueryClient();
@@ -80,18 +56,6 @@ export default function WeeklyScheduleEditor({ availabilityRecords = [] }) {
   const updateDay = (dayOfWeek, patch) => {
     setWeekDays((prev) =>
       prev.map((day) => (day.day_of_week === dayOfWeek ? { ...day, ...patch } : day))
-    );
-  };
-
-  const toggleDaySlot = (dayOfWeek, slot) => {
-    setWeekDays((prev) =>
-      prev.map((day) => {
-        if (day.day_of_week !== dayOfWeek) return day;
-        const slots = day.slots.includes(slot)
-          ? day.slots.filter((s) => s !== slot)
-          : [...day.slots, slot].sort();
-        return { ...day, slots, is_active: slots.length > 0 ? true : day.is_active };
-      })
     );
   };
 
@@ -228,7 +192,7 @@ export default function WeeklyScheduleEditor({ availabilityRecords = [] }) {
                   <div>
                     <p className="font-medium text-foreground">{DAY_NAMES_FULL[day.day_of_week]}</p>
                     <p className="text-xs text-muted-foreground">
-                      {dayActive ? `${day.slots.length} שעות` : "לא פעיל"}
+                      {dayActive ? formatSlotRanges(day.slots) : "לא פעיל"}
                     </p>
                   </div>
                 </div>
@@ -248,15 +212,17 @@ export default function WeeklyScheduleEditor({ availabilityRecords = [] }) {
 
               {isExpanded && (
                 <div className="border-t px-4 pb-4 pt-3 space-y-3">
-                  <p className="text-sm text-muted-foreground">בחרי שעות פנויות:</p>
-                  <SlotGrid
+                  <TimeRangesEditor
+                    key={day.day_of_week}
                     slots={day.slots}
                     disabled={saving || applying}
-                    onToggle={(slot) => toggleDaySlot(day.day_of_week, slot)}
+                    onChange={(slots) =>
+                      updateDay(day.day_of_week, {
+                        slots,
+                        is_active: slots.length > 0 ? true : day.is_active,
+                      })
+                    }
                   />
-                  {day.slots.length > 0 && (
-                    <Badge variant="secondary">{day.slots.length} שעות נבחרו</Badge>
-                  )}
                 </div>
               )}
             </Card>

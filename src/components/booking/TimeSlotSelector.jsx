@@ -1,6 +1,8 @@
 import React from "react";
 import { Loader2 } from "lucide-react";
 import { Label } from "@/components/ui/label";
+import HourGroupedSlots from "@/components/booking/HourGroupedSlots";
+import { recommendSlots } from "@/lib/recommendedSlots";
 import {
   clinicTextHeading,
   clinicTextMuted,
@@ -13,8 +15,13 @@ export default function TimeSlotSelector({
   selectedSlot,
   onSelect,
   isLoading = false,
+  appointments = [],
 }) {
   const slotList = Array.isArray(slots) ? slots : [];
+  const recommended = React.useMemo(
+    () => recommendSlots(slotList, appointments),
+    [slotList, appointments]
+  );
 
   return (
     <div className="space-y-3">
@@ -26,21 +33,13 @@ export default function TimeSlotSelector({
           בודק שעות זמינות...
         </div>
       ) : slotList.length > 0 ? (
-        <div className="grid grid-cols-3 gap-3">
-          {slotList.map((slot) => (
-            <button
-              key={String(slot)}
-              type="button"
-              onClick={() => onSelect(slot)}
-              aria-pressed={selectedSlot === slot}
-              className={
-                selectedSlot === slot ? clinicTimeSlotBtnSelected : clinicTimeSlotBtn
-              }
-            >
-              {slot}
-            </button>
-          ))}
-        </div>
+        <HourGroupedSlots
+          slots={slotList}
+          selectedSlot={selectedSlot}
+          onSelect={onSelect}
+          recommended={recommended}
+          buttonClass={(selected) => (selected ? clinicTimeSlotBtnSelected : clinicTimeSlotBtn)}
+        />
       ) : (
         <p className="text-sm text-[#B85C5C]">אין שעות פנויות בתאריך זה, בחרו תאריך אחר.</p>
       )}

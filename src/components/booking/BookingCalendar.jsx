@@ -121,7 +121,6 @@ export default function BookingCalendar({
                     }`}
                   >
                     <span className={selected ? "text-white/80" : clinicTextPrimary}>•</span>
-                    {slotCount}
                   </span>
                 )}
               </button>
@@ -132,7 +131,7 @@ export default function BookingCalendar({
 
       {selectedDate && selectedDaySlotCount > 0 && (
         <p className={clinicCalendarFooter}>
-          {selectedDaySlotCount} תורים פנויים ביום זה
+          יש שעות פנויות ביום זה
         </p>
       )}
     </div>
