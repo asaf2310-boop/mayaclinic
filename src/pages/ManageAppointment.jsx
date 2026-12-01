@@ -204,22 +204,17 @@ export default function ManageAppointment() {
     [availabilityRecords, appointmentsByDate, durationMinutes]
   );
 
-  const otherDayAppointments = useMemo(
-    () =>
-      (appointmentsByDate[newDate] || []).filter(
-        (apt) => String(apt.id) !== String(selected?.id)
-      ),
-    [appointmentsByDate, newDate, selected?.id]
-  );
-
   const selectedDaySlots = useMemo(() => {
     if (!newDate) return [];
     const record = availabilityRecords.find((row) => row.date === newDate && row.is_active);
-    return filterAvailableSlots(record?.slots || [], otherDayAppointments, {
+    const dayAppointments = (appointmentsByDate[newDate] || []).filter(
+      (apt) => String(apt.id) !== String(selected?.id)
+    );
+    return filterAvailableSlots(record?.slots || [], dayAppointments, {
       bookingDurationMinutes: durationMinutes,
       date: newDate,
     });
-  }, [availabilityRecords, otherDayAppointments, newDate, durationMinutes]);
+  }, [availabilityRecords, appointmentsByDate, newDate, selected?.id, durationMinutes]);
 
   const isDateAvailable = (dateObj) => {
     const iso = format(dateObj, "yyyy-MM-dd");
@@ -586,7 +581,6 @@ export default function ManageAppointment() {
                 {newDate ? (
                   <TimeSlotSelector
                     slots={selectedDaySlots}
-                    appointments={otherDayAppointments}
                     selectedSlot={newTime}
                     onSelect={setNewTime}
                   />
