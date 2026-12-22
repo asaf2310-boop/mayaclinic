@@ -7,11 +7,12 @@ import {
 import { emitBookingFunnelEvent } from "@/lib/ofirbabyAnalytics";
 import { readPendingPaybox } from "@/lib/payboxPending";
 import { Button } from "@/components/ui/button";
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useLayoutEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { CalendarClock } from "lucide-react";
 import { base44 } from "@/api/base44Client";
+import { scrollPageToTop } from "@/components/ScrollToTop";
 import AllInCenterAttribution from "@/components/AllInCenterAttribution";
 import Navbar from "../components/layout/Navbar";
 import TreatmentSelector from "../components/booking/TreatmentSelector";
@@ -74,6 +75,12 @@ export default function Book() {
   const [stage, setStage] = useState("treatment");
   const [bookingEpoch, setBookingEpoch] = useState(0);
   const clinicSite = getClinicSite();
+  const isPaymentStep = Boolean(pendingFormData);
+
+  // Steps swap inside the same route, so the router's scroll reset never runs.
+  useLayoutEffect(() => {
+    scrollPageToTop();
+  }, [stage, isPaymentStep]);
 
   useEffect(() => {
     emitBookingFunnelEvent("booking_started");
