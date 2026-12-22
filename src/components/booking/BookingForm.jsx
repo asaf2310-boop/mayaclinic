@@ -62,6 +62,7 @@ export default function BookingForm({
 }) {
   const clinicSite = getClinicSite();
   const timeSlotsRef = useRef(null);
+  const scrolledForDateRef = useRef(initialData?.appointments?.[0]?.date || "");
   const [form, setForm] = useState({
     patient_name: "",
     patient_phone: "",
@@ -182,7 +183,10 @@ export default function BookingForm({
 
   // On phones, times sit below the fold after tapping a date — scroll them into view.
   useEffect(() => {
-    if (!form.date || !timeSlotsRef.current) return;
+    // Only after an actual tap — a restored date must not pull the page down on open.
+    if (!form.date || form.date === scrolledForDateRef.current) return;
+    scrolledForDateRef.current = form.date;
+    if (!timeSlotsRef.current) return;
     const node = timeSlotsRef.current;
     const id = window.requestAnimationFrame(() => {
       const rect = node.getBoundingClientRect();
