@@ -61,6 +61,7 @@ import {
   normalizeBookingEmail,
   validateBookingEmail,
 } from "../src/lib/bookingEmailValidation.js";
+import { phoneErrorMessage, validateIsraeliPhone } from "../src/lib/phoneValidation.js";
 
 const TENANT_ENTITIES = new Set([
   "appointments",
@@ -358,6 +359,21 @@ async function updateEntity(entity, id, row, tenantId) {
 
   if (entity === "appointments" && Object.prototype.hasOwnProperty.call(payload, "time")) {
     payload.time = normalizeAppointmentTime(payload.time);
+  }
+
+  // Only a changed number is checked, so old records can still be cancelled / marked paid.
+  if (
+    entity === "appointments" &&
+    Object.prototype.hasOwnProperty.call(payload, "patient_phone") &&
+    String(payload.patient_phone || "") !== String(previous?.patient_phone || "")
+  ) {
+    const phoneResult = validateIsraeliPhone(payload.patient_phone);
+    if (!phoneResult.ok) {
+      const error = new Error(phoneErrorMessage(phoneResult.error));
+      error.statusCode = 400;
+      throw error;
+    }
+    payload.patient_phone = phoneResult.normalized;
   }
 
   if (entity === "appointments" && Object.prototype.hasOwnProperty.call(payload, "patient_email")) {

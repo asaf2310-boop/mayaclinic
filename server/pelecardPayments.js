@@ -42,6 +42,7 @@ import {
   normalizeBookingEmail,
   validateBookingEmail,
 } from "../src/lib/bookingEmailValidation.js";
+import { phoneErrorMessage, validateIsraeliPhone } from "../src/lib/phoneValidation.js";
 import { maybeSendBookingConfirmSms } from "./smsReminders.js";
 
 function nowIso() {
@@ -52,9 +53,11 @@ export function normalizeBookingPayload(raw = {}) {
   const appointments = Array.isArray(raw.appointments) ? raw.appointments : [];
   const emailRaw = String(raw.patient_email || "").trim();
   const { normalized: patientEmail } = normalizeBookingEmail(emailRaw);
+  const phoneRaw = String(raw.patient_phone || "").trim();
+  const phoneResult = validateIsraeliPhone(phoneRaw);
   return {
     patient_name: String(raw.patient_name || "").trim(),
-    patient_phone: String(raw.patient_phone || "").trim(),
+    patient_phone: phoneResult.ok ? phoneResult.normalized : phoneRaw,
     // Domain lowercased only; local-part preserved. Never auto-correct typos.
     patient_email: patientEmail || emailRaw,
     notes: String(raw.notes || "").trim(),
@@ -79,6 +82,18 @@ export function isBookingPayloadValid(booking) {
       booking?.treatment_name &&
       booking?.appointments?.length
   );
+}
+
+/** Reject anything but a 10-digit Israeli number. Call before money changes hands. */
+export function assertBookingPhone(booking) {
+  const result = validateIsraeliPhone(booking?.patient_phone);
+  if (!result.ok) {
+    const error = new Error(phoneErrorMessage(result.error));
+    error.status = 400;
+    error.code = result.error;
+    throw error;
+  }
+  return result;
 }
 
 /** When email is present or required, enforce shared booking email rules. */
@@ -576,6 +591,7 @@ export async function createMeridianBooking(rawBooking = {}) {
     throw error;
   }
 
+  assertBookingPhone(booking);
   assertBookingEmail(booking, { required: true });
 
   const meridianTreatmentId =
@@ -630,6 +646,7 @@ export async function createMovementBooking(rawBooking = {}) {
     throw error;
   }
 
+  assertBookingPhone(booking);
   assertBookingEmail(booking, { required: true });
 
   const baseName = String(booking.treatment_name || "")
@@ -669,6 +686,7 @@ export async function createAdminBooking(rawBooking = {}) {
     throw error;
   }
 
+  assertBookingPhone(booking);
   assertBookingEmail(booking, { required: true });
 
   const paid = Boolean(rawBooking.paid);
@@ -714,6 +732,7 @@ export async function createCashBooking(rawBooking = {}) {
     throw error;
   }
 
+  assertBookingPhone(booking);
   assertBookingEmail(booking, { required: true });
 
   const { createdIds, createdRows } = await createAppointmentsFromBooking(booking, {
@@ -757,6 +776,7 @@ export async function createPayboxBooking(rawBooking = {}) {
     throw error;
   }
 
+  // Phone is not enforced here: the customer has already paid in PayBox.
   assertBookingEmail(booking, { required: true });
 
   const { createdIds, createdRows } = await createAppointmentsFromBooking(booking, {
@@ -787,6 +807,7 @@ export async function createPayboxBooking(rawBooking = {}) {
 export async function redeemGiftVoucher({ rawBooking, code, tenantId }) {
   const booking = normalizeBookingPayload({ ...rawBooking, tenant_id: tenantId });
   if (!isBookingPayloadValid(booking)) throw Object.assign(new Error("פרטי ההזמנה אינם תקינים"), { status: 400 });
+  assertBookingPhone(booking);
   await assertBookingSlotsAvailable(booking);
   const redeemed = await redeemVoucherAtomic({ code, count: booking.appointments.length, tenantId });
   const voucher = Array.isArray(redeemed) ? redeemed[0] : redeemed;

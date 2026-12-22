@@ -8,6 +8,8 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PhoneInput } from "@/components/ui/phone-input";
+import { validateIsraeliPhone } from "@/lib/phoneValidation";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -54,6 +56,7 @@ export default function AppointmentCreateDialog({
   onCreated,
 }) {
   const [form, setForm] = useState(EMPTY_FORM);
+  const [showPhoneError, setShowPhoneError] = useState(false);
   const [emailError, setEmailError] = useState("");
   const [saveError, setSaveError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -61,6 +64,7 @@ export default function AppointmentCreateDialog({
   useEffect(() => {
     if (!open) {
       setForm(EMPTY_FORM);
+      setShowPhoneError(false);
       setEmailError("");
       setSaveError("");
       setBusy(false);
@@ -116,14 +120,18 @@ export default function AppointmentCreateDialog({
     event.preventDefault();
     if (busy) return;
 
+    const phoneResult = validateIsraeliPhone(form.patient_phone);
+    setShowPhoneError(!phoneResult.ok);
     const emailResult = validateBookingEmail(form.patient_email, { required: true });
-    if (!emailResult.ok) {
-      setEmailError(bookingEmailErrorMessage(emailResult.error));
+    if (!emailResult.ok) setEmailError(bookingEmailErrorMessage(emailResult.error));
+    if (!phoneResult.ok) {
+      document.getElementById("create-phone")?.focus();
       return;
     }
+    if (!emailResult.ok) return;
 
-    if (!form.patient_name.trim() || !form.patient_phone.trim()) {
-      setSaveError("נא למלא שם וטלפון.");
+    if (!form.patient_name.trim()) {
+      setSaveError("נא למלא שם.");
       return;
     }
     if (!form.treatment_name.trim()) {
@@ -140,7 +148,7 @@ export default function AppointmentCreateDialog({
     try {
       const result = await createAdminAppointment({
         patient_name: form.patient_name.trim(),
-        patient_phone: form.patient_phone.trim(),
+        patient_phone: phoneResult.normalized,
         patient_email: emailResult.normalized || form.patient_email.trim(),
         notes: form.notes.trim(),
         marketing_consent: Boolean(form.marketing_consent),
@@ -189,12 +197,13 @@ export default function AppointmentCreateDialog({
               </div>
               <div className="space-y-2">
                 <Label htmlFor="create-phone">טלפון</Label>
-                <Input
+                <PhoneInput
                   id="create-phone"
                   value={form.patient_phone}
-                  onChange={(e) => setField("patient_phone", e.target.value)}
+                  onChange={(value) => setField("patient_phone", value)}
+                  showError={showPhoneError}
+                  autoComplete="off"
                   required
-                  dir="ltr"
                   className="text-left"
                 />
               </div>

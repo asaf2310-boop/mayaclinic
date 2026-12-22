@@ -6,6 +6,7 @@ import {
 } from "../../server/pelecard.js";
 import {
   assertBookingEmail,
+  assertBookingPhone,
   createPaymentSession,
   isBookingPayloadValid,
   normalizeBookingPayload,
@@ -13,6 +14,7 @@ import {
 import { pickAnalyticsContext } from "../../server/websiteAnalytics.js";
 import { createPaymentSessionToken } from "../../server/paymentSessionToken.js";
 import { createPendingGiftVoucher, GIFT_VOUCHER_UNIT_ILS } from "../../server/giftVouchers.js";
+import { phoneErrorMessage, validateIsraeliPhone } from "../../src/lib/phoneValidation.js";
 
 const CLINIC_PAYMENT_TOP =
   process.env.PELECARD_TOP_TEXT || "אופיר - מרכז טיפול הוליסטי";
@@ -59,18 +61,25 @@ export default async function handler(req, res) {
     const recipientEmail = String(body.recipient_email || "").trim();
     const sendToRecipient = Boolean(body.send_to_recipient);
     const sendToWhatsapp = Boolean(body.send_to_whatsapp);
-    const recipientPhone = String(body.recipient_phone || "").replace(/[^\d+]/g, "");
+    const purchaserPhone = validateIsraeliPhone(body.purchaser_phone);
+    const recipientPhone = validateIsraeliPhone(body.recipient_phone, { mobileOnly: true });
+    if (isGiftVoucher && (!purchaserPhone.ok || (sendToWhatsapp && !recipientPhone.ok))) {
+      res.status(400).json({
+        error: phoneErrorMessage(purchaserPhone.ok ? recipientPhone.error : purchaserPhone.error),
+      });
+      return;
+    }
     const giftValid = Number.isInteger(quantity) && quantity >= 1 && quantity <= 10 &&
-      String(body.purchaser_name || "").trim() && String(body.purchaser_phone || "").trim() && String(body.recipient_name || "").trim() &&
-      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(giftEmail) && (!sendToRecipient || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) && (!sendToWhatsapp || recipientPhone.replace(/\D/g, "").length >= 9);
+      String(body.purchaser_name || "").trim() && String(body.recipient_name || "").trim() &&
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(giftEmail) && (!sendToRecipient || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail));
     const analytics = pickAnalyticsContext(body.booking || {});
     const booking = isGiftVoucher ? {
       kind: "gift_voucher", quantity, unit_price: GIFT_VOUCHER_UNIT_ILS,
-      purchaser_name: String(body.purchaser_name).trim(), purchaser_phone: String(body.purchaser_phone).trim(),
+      purchaser_name: String(body.purchaser_name).trim(), purchaser_phone: purchaserPhone.normalized,
       purchaser_email: giftEmail, tenant_id: String(body.tenant_id || process.env.VITE_CLINIC_TENANT_ID || "maya").trim(),
       recipient_name: String(body.recipient_name || "").trim(), recipient_email: recipientEmail,
       send_to_recipient: sendToRecipient, greeting: String(body.greeting || "").trim(),
-      recipient_phone: recipientPhone, send_to_whatsapp: sendToWhatsapp,
+      recipient_phone: recipientPhone.ok ? recipientPhone.normalized : "", send_to_whatsapp: sendToWhatsapp,
       treatment_name: "שובר מתנה לטיפול",
     } : { ...normalizeBookingPayload(body.booking || {}), analytics };
     if ((isGiftVoucher && !giftValid) || (!isGiftVoucher && !isBookingPayloadValid(booking))) {
@@ -81,10 +90,11 @@ export default async function handler(req, res) {
     }
     if (!isGiftVoucher) {
       try {
+        assertBookingPhone(booking);
         // Card bookings collect email for confirmation — enforce shared rules.
         assertBookingEmail(booking, { required: true });
-      } catch (emailError) {
-        res.status(400).json({ error: emailError.message || "כתובת האימייל אינה תקינה" });
+      } catch (contactError) {
+        res.status(400).json({ error: contactError.message || "פרטי הקשר אינם תקינים" });
         return;
       }
     }
