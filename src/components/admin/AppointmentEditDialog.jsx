@@ -15,6 +15,8 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PhoneInput } from "@/components/ui/phone-input";
+import { validateIsraeliPhone } from "@/lib/phoneValidation";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -103,6 +105,15 @@ export default function AppointmentEditDialog({
     event.preventDefault();
     if (!activeAppointment || isMutating) return;
 
+    // An old record's untouched number shows its error but must not block
+    // cancelling / marking paid; any edited number has to be valid.
+    const phoneChanged = editForm.patient_phone !== (activeAppointment.patient_phone || "");
+    const phoneResult = validateIsraeliPhone(editForm.patient_phone);
+    if (phoneChanged && !phoneResult.ok) {
+      document.getElementById("edit-phone")?.focus();
+      return;
+    }
+
     const emailResult = validateBookingEmail(editForm.patient_email, { required: false });
     if (!emailResult.ok) {
       setEditEmailError(bookingEmailErrorMessage(emailResult.error));
@@ -117,7 +128,7 @@ export default function AppointmentEditDialog({
         activeAppointment.id,
         {
           patient_name: editForm.patient_name,
-          patient_phone: editForm.patient_phone,
+          patient_phone: phoneChanged ? phoneResult.normalized : editForm.patient_phone,
           patient_email: emailResult.normalized || "",
           treatment_name: editForm.treatment_name,
           treatment_price: editForm.treatment_price === "" ? null : Number(editForm.treatment_price),
@@ -250,12 +261,13 @@ export default function AppointmentEditDialog({
               </div>
               <div className="space-y-2">
                 <Label htmlFor="edit-phone">טלפון</Label>
-                <Input
+                <PhoneInput
                   id="edit-phone"
                   value={editForm.patient_phone}
-                  onChange={(e) => handleEditChange("patient_phone", e.target.value)}
+                  onChange={(value) => handleEditChange("patient_phone", value)}
+                  showError
+                  autoComplete="off"
                   required
-                  dir="ltr"
                   className="text-left"
                 />
               </div>

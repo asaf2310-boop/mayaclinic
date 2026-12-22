@@ -16,7 +16,8 @@ import BookingCalendar from "@/components/booking/BookingCalendar";
 import TimeSlotSelector from "@/components/booking/TimeSlotSelector";
 import BookingContact from "@/components/booking/BookingContact";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { PhoneInput } from "@/components/ui/phone-input";
+import { validateIsraeliPhone } from "@/lib/phoneValidation";
 import { Label } from "@/components/ui/label";
 import {
   InputOTP,
@@ -118,6 +119,7 @@ export default function ManageAppointment() {
 
   const [step, setStep] = useState("phone"); // phone | otp | list | detail | reschedule | confirmReschedule | confirmCancel | done
   const [phone, setPhone] = useState("");
+  const [showPhoneError, setShowPhoneError] = useState(false);
   const [otp, setOtp] = useState("");
   const [sessionToken, setSessionToken] = useState("");
   const [appointments, setAppointments] = useState([]);
@@ -226,9 +228,16 @@ export default function ManageAppointment() {
     e?.preventDefault?.();
     setError("");
     setInfo("");
+    const phoneResult = validateIsraeliPhone(phone, { mobileOnly: true });
+    setShowPhoneError(!phoneResult.ok);
+    if (!phoneResult.ok) {
+      document.getElementById("ss-phone")?.focus();
+      return;
+    }
+    setPhone(phoneResult.normalized);
     setBusy(true);
     try {
-      const result = await requestSelfServiceOtp(phone);
+      const result = await requestSelfServiceOtp(phoneResult.normalized);
       setInfo(result.message || "נשלח קוד אימות");
       setResendIn(Number(result.resendAfterSec) || 60);
       if (result.bypass && result.debugCode) {
@@ -391,14 +400,13 @@ export default function ManageAppointment() {
                   <Label className={clinicSite ? clinicFormLabel : ""} htmlFor="ss-phone">
                     מספר נייד
                   </Label>
-                  <Input
+                  <PhoneInput
                     id="ss-phone"
-                    dir="ltr"
-                    inputMode="tel"
-                    autoComplete="tel"
+                    mobileOnly
                     placeholder="05XXXXXXXX"
                     value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
+                    onChange={setPhone}
+                    showError={showPhoneError}
                     className={clinicSite ? clinicFormInput : ""}
                     required
                   />

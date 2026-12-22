@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { Input } from "@/components/ui/input";
+import { PhoneInput } from "@/components/ui/phone-input";
+import { validateIsraeliPhone } from "@/lib/phoneValidation";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -70,6 +72,7 @@ export default function BookingForm({
     date: initialData?.appointments?.[0]?.date || "",
     time: initialData?.appointments?.[0]?.time || "",
   });
+  const [showPhoneError, setShowPhoneError] = useState(false);
   const [emailError, setEmailError] = useState("");
   const [emailSuggestion, setEmailSuggestion] = useState(null);
   const [keepSuggestedEmailOriginal, setKeepSuggestedEmailOriginal] = useState(false);
@@ -223,13 +226,19 @@ export default function BookingForm({
     if (step !== "all" && step !== "details") return;
     if (!selectedTreatment || !form.patient_name || !form.patient_phone || !hasCompleteSelection) return;
 
+    const phoneResult = validateIsraeliPhone(form.patient_phone);
+    setShowPhoneError(!phoneResult.ok);
     const emailResult = evaluateEmail(form.patient_email);
+    if (!phoneResult.ok) {
+      document.getElementById("phone")?.focus();
+      return;
+    }
     if (!emailResult.ok) return;
     if (emailResult.needsConfirmation) return;
 
     onSubmit({
       patient_name: form.patient_name,
-      patient_phone: form.patient_phone,
+      patient_phone: phoneResult.normalized,
       patient_email: emailResult.normalized || form.patient_email,
       notes: form.notes,
       marketing_consent: form.marketing_consent,
@@ -354,14 +363,12 @@ export default function BookingForm({
         </div>
         <div className="space-y-2">
           <Label htmlFor="phone" className={labelClass}>טלפון *</Label>
-          <Input
+          <PhoneInput
             id="phone"
-            type="tel"
-            placeholder="050-0000000"
             value={form.patient_phone}
-            onChange={(e) => handleChange("patient_phone", e.target.value)}
+            onChange={(value) => handleChange("patient_phone", value)}
+            showError={showPhoneError}
             required={step === "all" || step === "details"}
-            dir="ltr"
             className={inputClass ? `${inputClass} text-left` : "text-left"}
           />
         </div>
