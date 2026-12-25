@@ -1,5 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
+import HomeLink from "@/components/layout/HomeLink";
 import { ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -16,9 +17,9 @@ export default function AdminAccessRequired() {
           עמודי האדמין הושבתו כדי להגן על נתוני המטופלים.
         </p>
         <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <Link to="/">
+          <HomeLink>
             <Button>חזרה לעמוד הבית</Button>
-          </Link>
+          </HomeLink>
           <Link to="/book">
             <Button variant="outline">מעבר לקביעת תור</Button>
           </Link>

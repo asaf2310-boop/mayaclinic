@@ -24,6 +24,7 @@ import {
   clinicSelectionBanner,
   clinicTextPrimary,
 } from "@/lib/clinicUi";
+import { buildWhatsAppUrl } from "@/lib/customers";
 import BookingCalendar from "@/components/booking/BookingCalendar";
 import TimeSlotSelector from "@/components/booking/TimeSlotSelector";
 import {
@@ -81,6 +82,7 @@ export default function BookingForm({
   const {
     data: availabilityRecordsRaw = [],
     isError: availabilityLoadError,
+    isSuccess: availabilityLoaded,
   } = useQuery({
     queryKey: ["availability"],
     queryFn: () => base44.entities.Availability.listAll("date"),
@@ -301,6 +303,8 @@ export default function BookingForm({
           slotCountByDate={slotCountByDate}
           isDateAvailable={isDateAvailable}
           selectedDaySlotCount={form.date ? availableSlots.length : 0}
+          isLoaded={availabilityLoaded && !loadingAppointments}
+          whatsappUrl={buildWhatsAppUrl(clinicSite?.clinicPhone)}
         />
       </div>
 

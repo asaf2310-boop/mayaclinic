@@ -275,6 +275,11 @@ export default function Book() {
                   ) : (
                     <>
                       <div hidden={Boolean(bookingBasePath && stage !== "treatment")}>
+                        {clinicSite?.therapistName ? (
+                          <p className={`mb-4 text-sm font-medium ${clinicTextHeading}`}>
+                            המטפלת: {clinicSite.therapistName}
+                          </p>
+                        ) : null}
                         {visibleTreatments.length === 1 ? (
                           <Card className={`p-5 ${clinicSite ? clinicGlassCard : ""}`}>
                             <p className={`text-sm ${clinicTextMuted}`}>הטיפול שלך</p>

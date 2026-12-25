@@ -38,6 +38,8 @@ export default function BookingCalendar({
   slotCountByDate = {},
   isDateAvailable,
   selectedDaySlotCount = 0,
+  isLoaded = true,
+  whatsappUrl = "",
 }) {
   const today = startOfDay(new Date());
 
@@ -50,6 +52,8 @@ export default function BookingCalendar({
     () => startOfMonth(viewMonth).getDay(),
     [viewMonth]
   );
+
+  const monthIsEmpty = isLoaded && !daysInMonth.some((date) => isDateAvailable(date));
 
   return (
     <div className="space-y-3">
@@ -127,6 +131,26 @@ export default function BookingCalendar({
               </button>
             );
           })}
+        </div>
+
+        <div role="status">
+          {monthIsEmpty ? (
+            <p className={`mt-4 rounded-xl border border-[var(--ofir-dde4dd,#DDE4DD)] px-4 py-3 text-center text-sm leading-relaxed ${clinicTextHeading}`}>
+              אין מועדים פנויים בחודש זה — נסו את החודש הבא או{" "}
+              {whatsappUrl ? (
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold underline underline-offset-4"
+                >
+                  כתבו לנו ב-WhatsApp
+                </a>
+              ) : (
+                "כתבו לנו ב-WhatsApp"
+              )}
+            </p>
+          ) : null}
         </div>
       </div>
 

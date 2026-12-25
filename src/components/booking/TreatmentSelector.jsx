@@ -66,7 +66,9 @@ export default function TreatmentSelector({
                       {!hidePrices && (
                         <span
                           className={`flex items-center gap-1 text-xs ${
-                            clinicSite ? clinicTextPrimary : "text-muted-foreground"
+                            clinicSite
+                              ? isSelected ? clinicTextHeading : clinicTextPrimary
+                              : "text-muted-foreground"
                           }`}
                         >
                           <Banknote className="h-3 w-3" /> ₪{t.price}

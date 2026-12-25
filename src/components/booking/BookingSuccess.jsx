@@ -2,6 +2,7 @@ import { bookingBasePath } from "@/lib/bookingMount";
 import { markBookingJourneyComplete } from "@/lib/ofirbabyAnalytics";
 import React from "react";
 import { Link } from "react-router-dom";
+import HomeLink from "@/components/layout/HomeLink";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, Home, CalendarPlus, CalendarClock } from "lucide-react";
 import { motion } from "framer-motion";
@@ -127,10 +128,10 @@ export default function BookingSuccess({ appointment, onReset, hidePrices = fals
           {bookingBasePath ? <a href="https://www.ofirbaby.com/">
             <Home className="w-4 h-4" />
             חזרה לעמוד הבית
-          </a> : <Link to="/">
+          </a> : <HomeLink>
             <Home className="w-4 h-4" />
             חזרה לעמוד הבית
-          </Link>}
+          </HomeLink>}
         </Button>
         <Button
           asChild
