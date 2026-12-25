@@ -66,6 +66,7 @@ export default function Book() {
     ? getClinicSite()?.momentBooking?.channel || "movement"
     : "";
 
+  const requestedTreatmentId = String(searchParams.get("treatment") || "").trim();
   const [selectedTreatment, setSelectedTreatment] = useState(null);
   const [pendingFormData, setPendingFormData] = useState(null);
   const [meridianVerified, setMeridianVerified] = useState(null);
@@ -124,9 +125,21 @@ export default function Book() {
     if (isMeridian && !meridianVerified) return;
     if (isMoment && visibleTreatments.length !== 1) return;
 
-    const nextTreatment = pickPublicBookingTreatment(visibleTreatments, clinicSite);
+    const nextTreatment = pickPublicBookingTreatment(
+      visibleTreatments,
+      clinicSite,
+      requestedTreatmentId,
+    );
     if (nextTreatment) setSelectedTreatment(nextTreatment);
-  }, [clinicSite, isMoment, isMeridian, meridianVerified, selectedTreatment, visibleTreatments]);
+  }, [
+    clinicSite,
+    isMoment,
+    isMeridian,
+    meridianVerified,
+    requestedTreatmentId,
+    selectedTreatment,
+    visibleTreatments,
+  ]);
 
   // Back from PayBox after a page reload: return to the confirmation step.
   // Keep this after the effects above, which reset or preselect booking state.

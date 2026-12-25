@@ -290,9 +290,17 @@ export function isBookableTreatment(treatment) {
 }
 
 /** Same catalog row a user click would pass into booking state. */
-export function pickPublicBookingTreatment(treatments = [], site = getClinicSite()) {
+export function pickPublicBookingTreatment(
+  treatments = [],
+  site = getClinicSite(),
+  requestedId = "",
+) {
   const catalog = Array.isArray(treatments) ? treatments.filter(isBookableTreatment) : [];
   if (!catalog.length) return null;
+
+  // A link such as /book?treatment=<id>. An unknown id falls back to the default.
+  const requested = catalog.find((treatment) => String(treatment.id) === requestedId);
+  if (requested) return requested;
 
   const preferredName = String(site?.defaultTreatmentName || "").trim();
   if (preferredName) {
