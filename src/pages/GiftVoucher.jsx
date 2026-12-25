@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import HomeLink from "@/components/layout/HomeLink";
 import { ArrowRight, Gift, Loader2, Lock, Minus, Plus } from "lucide-react";
 import Navbar from "@/components/layout/Navbar";
 import { PhoneInput } from "@/components/ui/phone-input";
@@ -24,7 +25,7 @@ export default function GiftVoucher() {
     if (!form.name.trim() || !form.recipientName.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email) || (form.sendToRecipient && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.recipientEmail))) { setError("נא למלא את כל שדות החובה ולוודא שפרטי הקשר תקינים"); return; } setLoading(true); try { const s=await initGiftVoucherSession({ quantity, purchaser_name:form.name, purchaser_phone:phone.normalized, purchaser_email:form.email, recipient_name:form.recipientName, recipient_email:form.recipientEmail, recipient_phone:form.sendToWhatsapp?recipientPhone.normalized:"", send_to_recipient:form.sendToRecipient, send_to_whatsapp:form.sendToWhatsapp, greeting:form.greeting, tenant_id:getClinicTenantId()||clinic?.id||"maya" }); setUrl(s.url); } catch(e) { setError(e.message); } finally { setLoading(false); } }
   return <div className={`min-h-screen page-background ${clinicPageGradient} !bg-[#EFE7DA] bg-[radial-gradient(circle_at_top_right,rgba(255,250,240,0.78),transparent_42%),linear-gradient(145deg,#F3EDE3_0%,#EAE0D2_52%,#F1E9DE_100%)]`}><Navbar/><main className="mx-auto max-w-2xl px-4 pb-16 pt-24" dir="rtl">
     {!url && <form onSubmit={submit} className={`${clinicGlassPanel} !bg-[#F8F1E7]/95 p-5 shadow-[0_18px_50px_rgba(100,80,58,0.13)] sm:p-9`}>
-      <Link to="/" className={`mb-5 inline-flex items-center gap-2 text-sm ${clinicTextMuted}`}><ArrowRight className="h-4 w-4"/>חזרה</Link>
+      <HomeLink className={`mb-5 inline-flex items-center gap-2 text-sm ${clinicTextMuted}`}><ArrowRight className="h-4 w-4"/>חזרה</HomeLink>
       <Gift className="mx-auto h-12 w-12 text-[#5D7F6D]"/><h1 className={`mt-3 text-center text-3xl font-bold ${clinicTextHeading}`}>שובר מתנה לטיפולים</h1>
       <p className={`mt-2 text-center ${clinicTextMuted}`}>מתנה של זמן, רוגע וטיפול — ₪250 לטיפול</p>
       <div className="my-7 flex items-center justify-center gap-5"><button type="button" aria-label="הפחתה" onClick={()=>setQuantity(q=>Math.max(1,q-1))} disabled={quantity===1} className="rounded-full border p-3"><Minus/></button><div className="min-w-20 text-center"><strong className="text-4xl">{quantity}</strong><div className={clinicTextMuted}>טיפולים</div></div><button type="button" aria-label="הוספה" onClick={()=>setQuantity(q=>Math.min(10,q+1))} disabled={quantity===10} className="rounded-full border p-3"><Plus/></button></div>
@@ -43,7 +44,7 @@ export default function GiftVoucher() {
         {form.sendToWhatsapp&&<label className="block"><span className="mb-1 block text-sm font-medium">טלפון המטופל ל־WhatsApp</span><PhoneInput as="input" id="gift-recipient-phone" mobileOnly autoComplete="off" required value={form.recipientPhone} onChange={value=>setForm({...form,recipientPhone:value})} showError={showPhoneError} className="w-full rounded-xl border border-[#D5E0D8] bg-white px-4 py-3 outline-none focus:ring-2 focus:ring-[#5D7F6D]/30"/></label>}
         <label className="block"><span className="mb-1 block text-sm font-medium">ברכה למטופל <span className={clinicTextMuted}>(לא חובה)</span></span><textarea value={form.greeting} onChange={e=>setForm({...form,greeting:e.target.value.slice(0,500)})} rows="4" placeholder="כתבו כאן ברכה אישית שתצורף לשובר" className="w-full resize-none rounded-xl border border-[#D5E0D8] bg-white px-4 py-3 outline-none focus:ring-2 focus:ring-[#5D7F6D]/30"/><span className={`mt-1 block text-left text-xs ${clinicTextMuted}`}>{form.greeting.length}/500</span></label>
       </div>
-      {error&&<p className="mt-4 text-center text-sm text-red-700">{error}</p>}<button disabled={loading||configured!==true} className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#5D7F6D] px-5 py-4 font-bold text-white disabled:opacity-50">{loading?<Loader2 className="animate-spin"/>:<Lock className="h-5 w-5"/>}לתשלום מאובטח</button>
+      {error&&<p className="mt-4 text-center text-sm text-red-700">{error}</p>}<button disabled={loading||configured!==true} className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--ofir-5d7f6d,#5D7F6D)] px-5 py-4 font-bold text-white disabled:opacity-50">{loading?<Loader2 className="animate-spin"/>:<Lock className="h-5 w-5"/>}לתשלום מאובטח</button>
     </form>}
     {url&&<div className="overflow-hidden rounded-2xl bg-white shadow-xl"><iframe title="תשלום מאובטח" src={url} className="h-[min(920px,calc(100dvh-8rem))] min-h-[640px] w-full" /></div>}
   </main></div>;

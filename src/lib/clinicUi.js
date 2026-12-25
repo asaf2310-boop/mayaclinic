@@ -58,9 +58,6 @@ export const clinicBadgeText = "text-xs font-medium text-[var(--ofir-5d7f6d,#5D7
 
 export const clinicHeroTitleBlock = "mb-4 space-y-1.5 text-center md:mb-8 md:space-y-3";
 
-export const clinicHeroEyebrow =
-  "block text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--ofir-7f9b8a,#7F9B8A)] md:text-xs md:tracking-[0.2em]";
-
 export const clinicHeroTitle =
   "relative inline-block text-[34px] font-bold leading-[1.1] tracking-[-0.02em] text-[var(--ofir-2f3b34,#2F3B34)] md:text-[clamp(42px,5vw,64px)] md:leading-tight";
 

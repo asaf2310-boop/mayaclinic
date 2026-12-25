@@ -9,6 +9,8 @@ export const CLINIC_SITES = {
 
     clinicPhone: "0549000301",
 
+    therapistName: "מאיה אריאלי-ברון",
+
     heroBadge: "רפואה אסתטית, בריאות ורעננות טבעית",
 
     heroHeading: "מאיה קליניק –",

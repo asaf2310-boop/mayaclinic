@@ -8,7 +8,6 @@ import { demoModeEnabled } from "@/api/demoClient";
 import { getClinicSite } from "@/lib/clinicSite";
 import {
   clinicFadeIn,
-  clinicHeroEyebrow,
   clinicHeroImageFrame,
   clinicHeroPanel,
   clinicHeroSection,
@@ -113,7 +112,6 @@ export default function Home() {
             >
               <div className={`${clinicHeroPanel} ${clinicFadeIn} flex flex-col items-center text-center`}>
                 <div className={clinicHeroTitleBlock} dir="rtl">
-                  <span className={clinicHeroEyebrow}>ABOUT THE CLINIC</span>
                   <h2 className={clinicHeroTitle}>
                     <span className={clinicHeroTitleGradient}>{clinicSite.clinicTitle}</span>
                   </h2>

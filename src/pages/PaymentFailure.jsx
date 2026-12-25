@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import HomeLink from "@/components/layout/HomeLink";
 import { AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Navbar from "../components/layout/Navbar";
@@ -73,11 +74,11 @@ export default function PaymentFailure() {
                   ניסיון תשלום מחדש
                 </Button>
               </Link>
-              <Link to="/">
+              <HomeLink>
                 <Button variant="outline" className={clinicSite ? clinicOutlineBtn : "rounded-xl"}>
                   חזרה לעמוד הבית
                 </Button>
-              </Link>
+              </HomeLink>
             </div>
           </div>
         </div>

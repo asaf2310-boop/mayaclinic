@@ -2,6 +2,7 @@ import { bookingBasePath, isPublicBookingMount } from "@/lib/bookingMount";
 import { OfirBookingHeader } from "@/components/booking/OfirBookingShell";
 import React, { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
+import HomeLink from "@/components/layout/HomeLink";
 import { Menu, X, Shield } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { demoModeEnabled } from "@/api/demoClient";
@@ -43,12 +44,11 @@ export default function Navbar() {
 
   const navContent = (
   <>
-        <Link
-          to="/"
+        <HomeLink
           className={`min-w-0 truncate text-base font-bold sm:text-lg md:shrink-0 md:text-xl ${isClinic ? clinicTextHeading : "text-foreground"}`}
         >
           {clinicSite?.clinicTitle || (demoModeEnabled ? demoBrand.clinicTitle : "הקליניקה")}
-        </Link>
+        </HomeLink>
         {demoModeEnabled && (
           <span className="hidden rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-700 sm:inline">
             סביבת דמו{demoBrand.isClientAlias ? ` · ${demoBrand.clientLabel}` : ""}
@@ -56,9 +56,9 @@ export default function Navbar() {
         )}
 
         <div className="hidden items-center gap-1 md:flex">
-          <Link to="/" className={linkClass("/")}>
+          <HomeLink className={linkClass("/")}>
             עמוד הבית
-          </Link>
+          </HomeLink>
           <Link
             to="/book"
             className={
@@ -106,13 +106,12 @@ export default function Navbar() {
             dir="rtl"
           >
             <div className="space-y-2 text-right">
-              <Link
-                to="/"
+              <HomeLink
                 onClick={() => setIsOpen(false)}
                 className={`block rounded-xl px-4 py-3 text-sm font-semibold ${clinicTextHeading} hover:bg-[#F7F8F6]`}
               >
                 עמוד הבית
-              </Link>
+              </HomeLink>
               <Link
                 to="/book"
                 onClick={() => setIsOpen(false)}
@@ -148,13 +147,12 @@ export default function Navbar() {
       {isOpen && (
         <div className="border-t border-border/50 bg-background/95 px-6 py-4 backdrop-blur-xl md:hidden">
           <div className="space-y-2 text-right">
-            <Link
-              to="/"
+            <HomeLink
               onClick={() => setIsOpen(false)}
               className="block rounded-xl px-4 py-3 text-sm font-semibold text-foreground hover:bg-muted"
             >
               עמוד הבית
-            </Link>
+            </HomeLink>
             <Link
               to="/book"
               onClick={() => setIsOpen(false)}
