@@ -106,10 +106,8 @@ export async function loadInvoiceMapsForAppointments(
     return { byAppointmentId, byTransactionId };
   }
 
-  const paymentRows = [];
-
-  for (const ids of chunk(appointmentIds, 40)) {
-    if (!ids.length) continue;
+  // The database is far from the server, so run the lookups together.
+  const lookupByAppointments = async (ids) => {
     const orClause = ids
       .map((id) => `appointment_ids.cs.{${encodeURIComponent(id)}}`)
       .join(",");
@@ -118,31 +116,39 @@ export async function loadInvoiceMapsForAppointments(
         (await request(
           `pelecard_payments?or=(${orClause})&select=booking_ref,pelecard_transaction_id,appointment_ids,result_payload&limit=200`
         )) || [];
-      if (Array.isArray(found)) paymentRows.push(...found);
+      return Array.isArray(found) ? found : [];
     } catch (error) {
       console.error(
         "Invoice lookup by appointment_ids failed:",
         error?.message || error
       );
+      return [];
     }
-  }
+  };
 
-  for (const ids of chunk(transactionIds, 80)) {
-    if (!ids.length) continue;
+  const lookupByTransactions = async (ids) => {
     const inList = ids.map((id) => encodeURIComponent(id)).join(",");
     try {
       const found =
         (await request(
           `pelecard_payments?pelecard_transaction_id=in.(${inList})&select=booking_ref,pelecard_transaction_id,appointment_ids,result_payload&limit=200`
         )) || [];
-      if (Array.isArray(found)) paymentRows.push(...found);
+      return Array.isArray(found) ? found : [];
     } catch (error) {
       console.error(
         "Invoice lookup by pelecard_transaction_id failed:",
         error?.message || error
       );
+      return [];
     }
-  }
+  };
+
+  const paymentRows = (
+    await Promise.all([
+      ...chunk(appointmentIds, 40).map(lookupByAppointments),
+      ...chunk(transactionIds, 80).map(lookupByTransactions),
+    ])
+  ).flat();
 
   const seen = new Set();
   for (const payment of paymentRows) {

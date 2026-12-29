@@ -282,28 +282,22 @@ export function createTreatmentService({ request = supabaseRequest, now = () => 
   return {
     async history({ tenantId, patientKey: rawKey }) {
       const patientKey = requirePatientKey(rawKey);
-      const appointments = (
-        await listAll(
+      const [clinicAppointments, rows] = await Promise.all([
+        listAll(
           `appointments?tenant_id=eq.${enc(tenantId)}&select=${APPOINTMENT_COLUMNS}&order=date.desc,id.asc`
-        )
-      ).filter((appointment) => getCustomerKey(appointment) === patientKey);
-
-      const rows = await listAll(
-        `treatment_sessions?tenant_id=eq.${enc(tenantId)}&patient_key=eq.${enc(patientKey)}` +
-          `&voided_at=is.null&select=*&order=treatment_date.asc,id.asc`
+        ),
+        listAll(
+          `treatment_sessions?tenant_id=eq.${enc(tenantId)}&patient_key=eq.${enc(patientKey)}` +
+            `&voided_at=is.null&select=*&order=treatment_date.asc,id.asc`
+        ),
+      ]);
+      const appointments = clinicAppointments.filter(
+        (appointment) => getCustomerKey(appointment) === patientKey
       );
 
-      // Current status of linked appointments, even if their contact details changed.
-      const linkedIds = [...new Set(rows.map((row) => row.appointment_id).filter(Boolean))];
-      const statusById = new Map();
-      for (let i = 0; i < linkedIds.length; i += 100) {
-        const found =
-          (await request(
-            `appointments?tenant_id=eq.${enc(tenantId)}` +
-              `&id=in.(${linkedIds.slice(i, i + 100).map(enc).join(",")})&select=id,status`
-          )) || [];
-        found.forEach((row) => statusById.set(row.id, row.status));
-      }
+      // Current status of linked appointments, even if their contact details changed,
+      // so this reads the whole clinic list and not only this patient's rows.
+      const statusById = new Map(clinicAppointments.map((row) => [row.id, row.status]));
 
       const decorate = (row) => {
         const { last_request_id: _ignored, ...rest } = row;

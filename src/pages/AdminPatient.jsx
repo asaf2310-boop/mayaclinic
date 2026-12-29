@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useTreatmentHistory } from "@/hooks/use-treatment-history";
 import { useToast } from "@/components/ui/use-toast";
 import { ArrowRight, Loader2, Mail, Phone, Save } from "lucide-react";
 import { ContactChannelIcon } from "@/lib/contactIcons";
@@ -48,6 +49,9 @@ export default function AdminPatient() {
     const customers = buildCustomers(clinicAppointments);
     return customers.find((item) => item.key === decodedKey) || null;
   }, [clinicAppointments, decodedKey]);
+
+  // Start loading the documentation now instead of after the page data arrives.
+  useTreatmentHistory(decodedKey);
 
   const { data: profileRow, isLoading: profileLoading } = useQuery({
     queryKey: ["patient-profile", decodedKey],

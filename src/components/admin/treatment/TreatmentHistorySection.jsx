@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/use-toast";
-import { fetchTreatmentHistory } from "@/lib/treatmentApi";
+import { treatmentHistoryKey, useTreatmentHistory } from "@/hooks/use-treatment-history";
 import { formatTreatmentDate } from "@/lib/treatmentNotes";
 import { clinicOutlineBtn, clinicPrimaryBtn } from "@/lib/clinicUi";
 import TreatmentDetailsDialog from "./TreatmentDetailsDialog";
@@ -85,16 +85,9 @@ export default function TreatmentHistorySection({
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [dialog, setDialog] = useState(null);
-  const queryKey = ["treatment-history", patientKey];
+  const queryKey = treatmentHistoryKey(patientKey);
 
-  const { data, error, isLoading, refetch } = useQuery({
-    queryKey,
-    queryFn: () => fetchTreatmentHistory(patientKey),
-    enabled: Boolean(patientKey),
-    retry: false,
-    // Health notes are not kept in memory once the page is left.
-    gcTime: 0,
-  });
+  const { data, error, isLoading, refetch } = useTreatmentHistory(patientKey);
 
   const close = () => setDialog(null);
   const reload = () => {
