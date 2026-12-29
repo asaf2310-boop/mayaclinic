@@ -33,6 +33,8 @@ export default function AdminWebView({
 }: Props) {
   const webRef = useRef<any>(null);
   const [loading, setLoading] = useState(true);
+  // The full overlay is only for the first load; later ones show the top bar.
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [canGoBack, setCanGoBack] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -83,6 +85,12 @@ export default function AdminWebView({
     setCanGoBack(Boolean(nav.canGoBack));
   }, []);
 
+  const finishLoading = useCallback(() => {
+    setLoading(false);
+    setHasLoaded(true);
+    setProgress(1);
+  }, []);
+
   const reload = useCallback(() => {
     setError(null);
     setLoading(true);
@@ -128,7 +136,7 @@ export default function AdminWebView({
       ) : null}
 
       <View style={styles.webWrap}>
-        {loading && !error ? (
+        {loading && !hasLoaded && !error ? (
           <View style={styles.loadingOverlay} pointerEvents="none">
             <ActivityIndicator size="large" color={colors.brownDark} />
             <Text style={styles.loadingText}>טוען…</Text>
@@ -139,16 +147,19 @@ export default function AdminWebView({
           ref={webRef}
           source={{ uri: startUrl }}
           style={styles.webview}
-          onLoadStart={() => {
-            setLoading(true);
+          onLoadStart={({ nativeEvent }: any) => {
             setError(null);
+            // Android also fires this for in-page navigation (history.pushState),
+            // where no onLoadEnd follows and the spinner would never stop.
+            if (!nativeEvent.loading) return;
+            setLoading(true);
             setProgress(0.08);
           }}
-          onLoadProgress={({ nativeEvent }: any) => setProgress(nativeEvent.progress)}
-          onLoadEnd={() => {
-            setLoading(false);
-            setProgress(1);
+          onLoadProgress={({ nativeEvent }: any) => {
+            if (nativeEvent.progress >= 1) finishLoading();
+            else setProgress(nativeEvent.progress);
           }}
+          onLoadEnd={finishLoading}
           onError={({ nativeEvent }: any) => {
             setLoading(false);
             setError(nativeEvent.description || "שגיאת רשת");
